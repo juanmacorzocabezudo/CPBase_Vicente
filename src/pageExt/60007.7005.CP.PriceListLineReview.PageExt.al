@@ -420,6 +420,7 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
             Item.setRange("No.", Rec."Asset No.");
             if Item.findFirst() then begin
                 Item.validate("Vendor No.", Rec."Source No.");
+                Item.validate("Variant Code", Rec."Variant Code");
                 Item.Modify(true);
             end;
         end;
