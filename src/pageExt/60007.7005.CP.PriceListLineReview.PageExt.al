@@ -268,16 +268,9 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
             exit;
         end;
 
-        // Verificar si la lista de precios tiene marcado "Precios negociados"
-        if PriceListHeader.Get(Rec."Price List Code") then
-            if PriceListHeader."CP Negotiated Prices" then begin
-                UpdateComponentsOnly(DraftItemNos, UpdatedComponents);
-                if UpdatedComponents > 0 then
-                    Message(NegotiatedPricesMsg, UpdatedComponents)
-                else
-                    Message(VerifyNoRecipesMsg);
-                exit;
-            end;
+        // Nota: Anteriormente cuando "Precios negociados" estaba marcado, se omitía el recálculo de recetas.
+        // Ahora siempre se recalculan las recetas independientemente de esta bandera,
+        // ya que los eventos del BOM Component disparan el recálculo automáticamente.
 
         RecipeFluctuationMgt.ClearEmailBuffer();
         RecipeFluctuationMgt.SetEmailTriggerSource(TriggerVerifyLinesLbl);
@@ -429,9 +422,9 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
     var
         PreviousPriceGlobal: Decimal;
         TriggerVerifyLinesLbl: Label 'Verificación de líneas de precios';
-        NegotiatedPricesMsg: Label '%1 componentes de LM actualizados. Recálculo de costes de recetas omitido (Precios negociados activado).', Comment = '%1 = Number of components';
+        NegotiatedPricesMsg: Label '%1 componentes de LM actualizados. Se han recalculado los costes de recetas.', Comment = '%1 = Number of components';
         VerifySuccessMsg: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM y recalculado %2 recetas.', Comment = '%1 = Updated components, %2 = Processed recipes';
-        VerifySuccessMsg2: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM.', Comment = '%1 = Updated components';
+        VerifySuccessMsg2: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM y recalculado los costes de las recetas.', Comment = '%1 = Updated components';
         VerifyNoItemsMsg: Label 'No se encontraron líneas en estado borrador con productos para procesar.';
         VerifyNoRecipesMsg: Label 'Verificación completada. No se encontraron componentes de LM afectados por los productos modificados.';
         ItemPriceDetailsHdrLbl: Label '<h3>Productos con cambio de precio</h3>';
