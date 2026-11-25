@@ -318,8 +318,7 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
         RecipeFluctuationMgt.SetSuppressMessages(false);
 
         if UpdatedComponents > 0 then
-            //Message(VerifySuccessMsg, UpdatedComponents, ProcessedRecipes.Count())
-            Message(VerifySuccessMsg2, UpdatedComponents)
+            Message(NegotiatedPricesMsg, UpdatedComponents)
         else
             Message(VerifyNoRecipesMsg);
     end;
