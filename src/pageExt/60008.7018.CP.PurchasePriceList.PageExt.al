@@ -218,6 +218,7 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
         BestVendorLine: Record "Price List Line";
         Item: Record Item;
         RecipeFluctuationMgt: Codeunit "CP Recipe Fluctuation Mgt";
+        PriceListLineEvents: Codeunit "CP Price List Line Events";
         ItemNo: Code[20];
         ParentItemNo: Code[20];
         ProcessedRecipes: List of [Code[20]];
@@ -234,15 +235,9 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
             exit;
         end;
 
-        // Si la lista tiene marcado "Precios negociados", solo actualizar componentes sin procesar recetas
-        if Rec."CP Negotiated Prices" then begin
-            UpdateComponentsOnly(DraftItemNos, UpdatedComponents);
-            if UpdatedComponents > 0 then
-                Message(NegotiatedPricesMsg, UpdatedComponents)
-            else
-                Message(VerifyNoRecipesMsg);
-            exit;
-        end;
+        // Nota: Anteriormente cuando "Precios negociados" estaba marcado, se omitía el recálculo de recetas.
+        // Ahora siempre se recalculan las recetas independientemente de esta bandera,
+        // ya que los eventos del BOM Component disparan el recálculo automáticamente.
 
         RecipeFluctuationMgt.ClearEmailBuffer();
         RecipeFluctuationMgt.SetEmailTriggerSource(TriggerVerifyLinesLbl);
@@ -287,11 +282,6 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
 
         RecipeFluctuationMgt.FlushConsolidatedEmail();
         RecipeFluctuationMgt.SetSuppressMessages(false);
-
-        if UpdatedComponents > 0 then
-            Message(VerifySuccessMsg, UpdatedComponents, ProcessedRecipes.Count())
-        else
-            Message(VerifyNoRecipesMsg);
     end;
 
     local procedure UpdateComponentsOnly(DraftItemNos: List of [Code[20]]; var UpdatedComponents: Integer)
@@ -360,8 +350,8 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
 
     var
         TriggerVerifyLinesLbl: Label 'Verificación de líneas de precios de compra';
-        NegotiatedPricesMsg: Label '%1 componentes de LM actualizados. Recálculo de costes de recetas omitido (Precios negociados activado).', Comment = '%1 = Number of components';
-        VerifySuccessMsg: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM y recalculado %2 recetas.', Comment = '%1 = Updated components, %2 = Processed recipes';
+        NegotiatedPricesMsg: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.', Comment = '%1 = Number of components';
+        VerifySuccessMsg: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.', Comment = '%1 = Updated components';
         VerifyNoItemsMsg: Label 'No se encontraron líneas en estado borrador con productos para procesar.';
         VerifyNoRecipesMsg: Label 'Verificación completada. No se encontraron componentes de LM afectados por los productos modificados.';
         ItemPriceDetailsHdrLbl: Label '<h3>Productos con cambio de precio</h3>';

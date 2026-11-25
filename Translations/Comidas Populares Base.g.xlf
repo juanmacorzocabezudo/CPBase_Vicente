@@ -3009,7 +3009,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - NamedType ItemPriceDetailsHdrLbl</note>
         </trans-unit>
         <trans-unit id="PageExtension 2341972053 - NamedType 741817671" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 2341972053">
-          <source>%1 componentes de LM actualizados. Recálculo de costes de recetas omitido (Precios negociados activado).</source>
+          <source>Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.</source>
           <note from="Developer" annotates="general" priority="2">%1 = Number of components</note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - NamedType NegotiatedPricesMsg</note>
         </trans-unit>
@@ -3039,7 +3039,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - NamedType VerifySuccessMsg</note>
         </trans-unit>
         <trans-unit id="PageExtension 2341972053 - NamedType 733679465" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 2341972053">
-          <source>Proceso completado correctamente.\Se han actualizado %1 componentes de LM.</source>
+          <source>Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.</source>
           <note from="Developer" annotates="general" priority="2">%1 = Updated components</note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - NamedType VerifySuccessMsg2</note>
         </trans-unit>
@@ -3154,7 +3154,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType ItemPriceDetailsHdrLbl</note>
         </trans-unit>
         <trans-unit id="PageExtension 4165496608 - NamedType 741817671" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 4165496608">
-          <source>%1 componentes de LM actualizados. Recálculo de costes de recetas omitido (Precios negociados activado).</source>
+          <source>Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.</source>
           <note from="Developer" annotates="general" priority="2">%1 = Number of components</note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType NegotiatedPricesMsg</note>
         </trans-unit>
@@ -3179,8 +3179,8 @@
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType VerifyNoRecipesMsg</note>
         </trans-unit>
         <trans-unit id="PageExtension 4165496608 - NamedType 1243218663" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 4165496608">
-          <source>Proceso completado correctamente.\Se han actualizado %1 componentes de LM y recalculado %2 recetas.</source>
-          <note from="Developer" annotates="general" priority="2">%1 = Updated components, %2 = Processed recipes</note>
+          <source>Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.</source>
+          <note from="Developer" annotates="general" priority="2">%1 = Updated components</note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType VerifySuccessMsg</note>
         </trans-unit>
         <trans-unit id="PageExtension 4165496608 - Action 2809852211 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 4165496608">

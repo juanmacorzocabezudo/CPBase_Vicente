@@ -316,11 +316,6 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
 
         RecipeFluctuationMgt.FlushConsolidatedEmail();
         RecipeFluctuationMgt.SetSuppressMessages(false);
-
-        if UpdatedComponents > 0 then
-            Message(NegotiatedPricesMsg, UpdatedComponents)
-        else
-            Message(VerifyNoRecipesMsg);
     end;
 
     local procedure UpdateComponentsOnly(DraftItemNos: List of [Code[20]]; var UpdatedComponents: Integer)
