@@ -413,7 +413,7 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
             Item.setRange("No.", Rec."Asset No.");
             if Item.findFirst() then begin
                 Item.validate("Vendor No.", Rec."Source No.");
-                Item.validate("Variant Code", Rec."Variant Code");
+                Item.validate(MarcaProveedor, Rec."Variant Code");
                 Item.Modify(true);
             end;
         end;
@@ -422,9 +422,9 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
     var
         PreviousPriceGlobal: Decimal;
         TriggerVerifyLinesLbl: Label 'Verificación de líneas de precios';
-        NegotiatedPricesMsg: Label '%1 componentes de LM actualizados. Se han recalculado los costes de recetas.', Comment = '%1 = Number of components';
+        NegotiatedPricesMsg: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.', Comment = '%1 = Number of components';
         VerifySuccessMsg: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM y recalculado %2 recetas.', Comment = '%1 = Updated components, %2 = Processed recipes';
-        VerifySuccessMsg2: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM y recalculado los costes de las recetas.', Comment = '%1 = Updated components';
+        VerifySuccessMsg2: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.', Comment = '%1 = Updated components';
         VerifyNoItemsMsg: Label 'No se encontraron líneas en estado borrador con productos para procesar.';
         VerifyNoRecipesMsg: Label 'Verificación completada. No se encontraron componentes de LM afectados por los productos modificados.';
         ItemPriceDetailsHdrLbl: Label '<h3>Productos con cambio de precio</h3>';
