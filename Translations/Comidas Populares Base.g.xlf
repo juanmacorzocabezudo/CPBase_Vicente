@@ -343,15 +343,35 @@
           <note from="Developer" annotates="general" priority="2">%1 = Old Item No., %2 = Old Description, %3 = New Item No., %4 = New Description, %5 = Parent Item No.</note>
           <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - NamedType TriggerSubstitutionLbl</note>
         </trans-unit>
-        <trans-unit id="Codeunit 3519696695 - Method 3251078565 - NamedType 2491448598" size-unit="char" translate="yes" xml:space="preserve">
-          <source>&lt;tr%1&gt;&lt;td style="font-weight:bold;padding:8px;background-color:#f0f0f0;"&gt;%2&lt;/td&gt;&lt;td style="padding:8px;"&gt;%3&lt;/td&gt;&lt;/tr&gt;</source>
-          <note from="Developer" annotates="general" priority="2">%1=Style attribute, %2=Field name, %3=Field value</note>
-          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method BuildCurrentVersionTable - NamedType FieldRowLbl</note>
+        <trans-unit id="Codeunit 3519696695 - Method 1031630237 - NamedType 3426680361" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Código</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method BuildItemPriceDetailsHeader - NamedType CodeLbl</note>
         </trans-unit>
-        <trans-unit id="Codeunit 3519696695 - Method 2832166354 - NamedType 2491448598" size-unit="char" translate="yes" xml:space="preserve">
-          <source>&lt;tr%1&gt;&lt;td style="font-weight:bold;padding:8px;background-color:#f0f0f0;"&gt;%2&lt;/td&gt;&lt;td style="padding:8px;"&gt;%3&lt;/td&gt;&lt;/tr&gt;</source>
-          <note from="Developer" annotates="general" priority="2">%1=Style attribute, %2=Field name, %3=Field value</note>
-          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method BuildFixedFluctuationTable - NamedType FieldRowLbl</note>
+        <trans-unit id="Codeunit 3519696695 - Method 1031630237 - NamedType 3569966352" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Descripción</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method BuildItemPriceDetailsHeader - NamedType DescriptionLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3519696695 - Method 1031630237 - NamedType 2242628267" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Marca</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method BuildItemPriceDetailsHeader - NamedType BrandLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3519696695 - Method 1031630237 - NamedType 961827798" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Tipo</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method BuildItemPriceDetailsHeader - NamedType TypeLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3519696695 - Method 1031630237 - NamedType 1435527890" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Precio Anterior</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method BuildItemPriceDetailsHeader - NamedType PreviousPriceLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3519696695 - Method 1031630237 - NamedType 2800907805" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Precio Nuevo</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method BuildItemPriceDetailsHeader - NamedType NewPriceLbl</note>
         </trans-unit>
         <trans-unit id="Codeunit 3519696695 - Method 2016232086 - NamedType 2491448598" size-unit="char" translate="yes" xml:space="preserve">
           <source>&lt;tr%1&gt;&lt;td style="font-weight:bold;padding:8px;background-color:#f0f0f0;"&gt;%2&lt;/td&gt;&lt;td style="padding:8px;"&gt;%3&lt;/td&gt;&lt;/tr&gt;</source>
@@ -362,6 +382,11 @@
           <source>Cambios en versión de receta - %1 (Receta fijada → v%2)</source>
           <note from="Developer" annotates="general" priority="2">%1=Item No, %2=Current Version</note>
           <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method CompareAndSendBOMVersionEmail - NamedType SubjectLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3519696695 - Method 4122576738 - NamedType 2880198777" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Cambios en versión de receta - %1 (Versión anterior a la fijada → v%2)</source>
+          <note from="Developer" annotates="general" priority="2">%1=Item No, %2=Current Version</note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method CompareAndSendBOMVersionEmail - NamedType CateringSubjectLbl</note>
         </trans-unit>
         <trans-unit id="Codeunit 3519696695 - Method 4122576738 - NamedType 3433531972" size-unit="char" translate="yes" xml:space="preserve">
           <source>&lt;p&gt;&lt;strong&gt;Modificado por:&lt;/strong&gt; %1&lt;/p&gt;</source>
@@ -3013,11 +3038,6 @@
           <note from="Developer" annotates="general" priority="2">%1 = Number of components</note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - NamedType NegotiatedPricesMsg</note>
         </trans-unit>
-        <trans-unit id="PageExtension 2341972053 - NamedType 260472870" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 2341972053">
-          <source>&lt;tr style="background-color:#333;color:#fff;"&gt;&lt;th&gt;Código&lt;/th&gt;&lt;th&gt;Descripción&lt;/th&gt;&lt;th&gt;Marca&lt;/th&gt;&lt;th&gt;Tipo&lt;/th&gt;&lt;th&gt;Precio Anterior&lt;/th&gt;&lt;th&gt;Precio Nuevo&lt;/th&gt;&lt;/tr&gt;</source>
-          <note from="Developer" annotates="general" priority="2">#333 and #fff are HTML hex color codes, not placeholders.</note>
-          <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - NamedType TableHdrLbl</note>
-        </trans-unit>
         <trans-unit id="PageExtension 2341972053 - NamedType 1754145268" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 2341972053">
           <source>Verificación de líneas de precios</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -3157,11 +3177,6 @@
           <source>Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.</source>
           <note from="Developer" annotates="general" priority="2">%1 = Number of components</note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType NegotiatedPricesMsg</note>
-        </trans-unit>
-        <trans-unit id="PageExtension 4165496608 - NamedType 260472870" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 4165496608">
-          <source>&lt;tr style="background-color:#333;color:#fff;"&gt;&lt;th&gt;Código&lt;/th&gt;&lt;th&gt;Descripción&lt;/th&gt;&lt;th&gt;Marca&lt;/th&gt;&lt;th&gt;Tipo&lt;/th&gt;&lt;th&gt;Precio Anterior&lt;/th&gt;&lt;th&gt;Precio Nuevo&lt;/th&gt;&lt;/tr&gt;</source>
-          <note from="Developer" annotates="general" priority="2">#333 and #fff are HTML hex color codes, not placeholders.</note>
-          <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType TableHdrLbl</note>
         </trans-unit>
         <trans-unit id="PageExtension 4165496608 - NamedType 1754145268" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 4165496608">
           <source>Verificación de líneas de precios de compra</source>

@@ -304,6 +304,19 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         TriggerCostDetailsHtml := DetailsHtml;
     end;
 
+    procedure BuildItemPriceDetailsHeader(): Text
+    var
+        HeaderHtmlLbl: Label '<tr style="background-color:#333;color:#fff;"><th>%1</th><th>%2</th><th>%3</th><th>%4</th><th>%5</th><th>%6</th></tr>', Locked = true;
+        CodeLbl: Label 'Código';
+        DescriptionLbl: Label 'Descripción';
+        BrandLbl: Label 'Marca';
+        TypeLbl: Label 'Tipo';
+        PreviousPriceLbl: Label 'Precio Anterior';
+        NewPriceLbl: Label 'Precio Nuevo';
+    begin
+        exit(StrSubstNo(HeaderHtmlLbl, CodeLbl, DescriptionLbl, BrandLbl, TypeLbl, PreviousPriceLbl, NewPriceLbl));
+    end;
+
     procedure ClearEmailBuffer()
     begin
         TempEmailBuffer.DeleteAll();
@@ -431,7 +444,8 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
 
         if TempBufferEntries.FindSet() then
             repeat
-                if Item.Get(TempBufferEntries."Item No.") then;
+                TempBufferEntries.TestField("Item No.");
+                Item.Get(TempBufferEntries."Item No.");
 
                 Body += '<tr>';
                 Body += StrSubstNo(EmailTdLbl, TempBufferEntries."Item No.");
@@ -901,10 +915,13 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
             // Propagar a recetas padre con el mismo flujo iterativo (estabilizar costes y
             // registrar a lo sumo una fluctuación por ancestro). Cubre topologías diamante.
             RecalcAndRecordAncestorFluctuations(ItemNo);
-        end
-        else
-            //JMC - Si no hay fluctuación pero el proceso se disparó, se genera entrada para enviar email
+        end else begin
+            Fluctuation.Init();
+            Fluctuation."Item No." := Item."No.";
+            Fluctuation."Previous Standard Cost" := PreviousCost;
+            Fluctuation."Current Standard Cost" := Item."Standard Cost";
             AddToEmailBuffer(Fluctuation, Item);
+        end;
 
         SuppressEvents := false;
     end;
@@ -1061,16 +1078,21 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         Item: Record Item;
         User: Record User;
         FixedFluctuation: Record "CP Recipe Price Fluctuation";
+        ComparisonFluctuation: Record "CP Recipe Price Fluctuation";
         CurrentHeader: Record 50024;
         CurrentBOMLines: Record 50025;
         EmailBody: Text;
-        FixedTableHtml: Text;
-        CurrentTableHtml: Text;
         ComponentsTableHtml: Text;
         Recipients: Text;
         Subject: Text;
         ModifiedByName: Text[80];
+        ComparisonTitle: Text;
+        ItemLineCode: Code[20];
+        IsCatering: Boolean;
+        UseCurrentSnapshot: Boolean;
+        HasComparisonBaseline: Boolean;
         SubjectLbl: Label 'Cambios en versión de receta - %1 (Receta fijada → v%2)', Comment = '%1=Item No, %2=Current Version';
+        CateringSubjectLbl: Label 'Cambios en versión de receta - %1 (Versión anterior a la fijada → v%2)', Comment = '%1=Item No, %2=Current Version';
         ModifiedByLbl: Label '<p><strong>Modificado por:</strong> %1</p>', Comment = '%1 = User full name';
     begin
         // Obtener la versión actual archivada primero para saber el coste
@@ -1090,11 +1112,23 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         if not Item.Get(ItemNo) then
             exit;
 
-        // Construir tablas verticales comparando receta fijada vs versión actual
-        FixedTableHtml := BuildFixedFluctuationTable(FixedFluctuation, CurrentHeader);
-        CurrentTableHtml := BuildCurrentVersionTable(CurrentHeader, FixedFluctuation);
+        ItemLineCode := GetItemLineCode(ItemNo);
+        Recipients := GetBOMVersionEmailRecipients(ItemLineCode);
+        if Recipients = '' then
+            exit;
 
-        // Construir email con dos tablas lado a lado
+        ComparisonFluctuation := FixedFluctuation;
+        HasComparisonBaseline := true;
+        IsCatering := ItemLineCode = 'CATERING';
+        if IsCatering then begin
+            ComparisonTitle := 'VERSIÓN ANTERIOR A LA FIJADA';
+            UseCurrentSnapshot := true;
+            HasComparisonBaseline := FindPreviousFluctuation(FixedFluctuation, ComparisonFluctuation);
+        end else begin
+            ComparisonTitle := 'RECETA FIJADA';
+            UseCurrentSnapshot := false;
+        end;
+
         EmailBody := '<html><body>';
         EmailBody += '<h2>Cambios en versión de receta certificada</h2>';
         EmailBody += '<p><strong>Producto:</strong> ' + ItemNo + ' - ' + Item.Description + '</p>';
@@ -1105,27 +1139,32 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
                 ModifiedByName := User."Full Name";
         EmailBody += StrSubstNo(ModifiedByLbl, ModifiedByName);
         EmailBody += '<br/>';
-        EmailBody += '<table width="100%" cellpadding="10"><tr>';
-        EmailBody += '<td width="50%" valign="top"><h3 style="background-color:#000000;color:#ffffff;padding:10px;">RECETA FIJADA</h3>' + FixedTableHtml + '</td>';
-        EmailBody += '<td width="50%" valign="top"><h3 style="background-color:#000000;color:#ffffff;padding:10px;">VERSIÓN ACTUAL (' + Format(CurrentVersion) + ')</h3>' + CurrentTableHtml + '</td>';
-        EmailBody += '</tr></table>';
+        EmailBody += BuildRecipeComparisonTable(CurrentHeader, ComparisonFluctuation, ComparisonTitle, UseCurrentSnapshot, HasComparisonBaseline);
 
-        // Añadir tabla de componentes comparando versión anterior vs actual (solo cambios)
-        ComponentsTableHtml := BuildComponentsComparisonTables(ItemNo, PreviousVersion, CurrentVersion);
-        if ComponentsTableHtml <> '' then begin
+        if PreviousVersion = 0 then begin
+            ComponentsTableHtml := BuildCurrentVersionComponentsTable(ItemNo, CurrentVersion);
             EmailBody += '<br/><br/>';
-            EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES CON CAMBIOS</h3>';
-            EmailBody += ComponentsTableHtml;
+            EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES ACTUALES</h3>';
+            EmailBody += '<p>No existe una versión archivada anterior para comparar los componentes.</p>';
+            if ComponentsTableHtml <> '' then
+                EmailBody += ComponentsTableHtml
+            else
+                EmailBody += '<p>Sin componentes actuales.</p>';
+        end else begin
+            ComponentsTableHtml := BuildComponentsComparisonTables(ItemNo, PreviousVersion, CurrentVersion);
+            if ComponentsTableHtml <> '' then begin
+                EmailBody += '<br/><br/>';
+                EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES CON CAMBIOS</h3>';
+                EmailBody += ComponentsTableHtml;
+            end;
         end;
 
         EmailBody += '</body></html>';
 
-        // Enviar email
-        Recipients := GetBOMVersionEmailRecipients();
-        if Recipients = '' then
-            exit;
-
-        Subject := StrSubstNo(SubjectLbl, ItemNo, CurrentVersion);
+        if IsCatering then
+            Subject := StrSubstNo(CateringSubjectLbl, ItemNo, CurrentVersion)
+        else
+            Subject := StrSubstNo(SubjectLbl, ItemNo, CurrentVersion);
         SendBOMVersionEmail(Recipients, Subject, EmailBody);
     end;
 
@@ -1146,112 +1185,105 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         exit(not ComponentFluctuation.IsEmpty);
     end;
 
-    //JMC - 2026-07-01
-    local procedure BuildFixedFluctuationTable(var FixedFluctuation: Record "CP Recipe Price Fluctuation"; var CompareHeader: Record 50024): Text
+    local procedure GetItemLineCode(ItemNo: Code[20]): Code[20]
+    var
+        DefaultDimension: Record "Default Dimension";
+    begin
+        if not DefaultDimension.Get(Database::Item, ItemNo, 'LINEA') then
+            exit('');
+
+        exit(UpperCase(DefaultDimension."Dimension Value Code"));
+    end;
+
+    local procedure FindPreviousFluctuation(FixedFluctuation: Record "CP Recipe Price Fluctuation"; var PreviousFluctuation: Record "CP Recipe Price Fluctuation"): Boolean
+    begin
+        PreviousFluctuation.Reset();
+        PreviousFluctuation.SetRange("Item No.", FixedFluctuation."Item No.");
+        PreviousFluctuation.SetRange("Has Error", false);
+        PreviousFluctuation.SetCurrentKey("Item No.", "Detection Date");
+
+        PreviousFluctuation.SetRange("Detection Date", FixedFluctuation."Detection Date");
+        PreviousFluctuation.SetFilter("Entry No.", '<%1', FixedFluctuation."Entry No.");
+        if PreviousFluctuation.FindLast() then
+            exit(true);
+
+        PreviousFluctuation.Reset();
+        PreviousFluctuation.SetRange("Item No.", FixedFluctuation."Item No.");
+        PreviousFluctuation.SetRange("Has Error", false);
+        PreviousFluctuation.SetCurrentKey("Item No.", "Detection Date");
+        PreviousFluctuation.SetFilter("Detection Date", '<%1', FixedFluctuation."Detection Date");
+        exit(PreviousFluctuation.FindLast());
+    end;
+
+    local procedure BuildRecipeComparisonTable(CurrentHeader: Record 50024; ComparisonFluctuation: Record "CP Recipe Price Fluctuation"; ComparisonTitle: Text; UseCurrentSnapshot: Boolean; HasComparisonBaseline: Boolean): Text
     var
         TableHtml: Text;
-        FieldRowLbl: Label '<tr%1><td style="font-weight:bold;padding:8px;background-color:#f0f0f0;">%2</td><td style="padding:8px;">%3</td></tr>', Comment = '%1=Style attribute, %2=Field name, %3=Field value';
+        DetectionDateLabel: Text;
+        DetectionDateText: Text;
+        BOMCostLabel: Text;
+        BOMTotalCost: Decimal;
+        GeneralCosts: Decimal;
+        EXWORKStandard: Decimal;
+        HeaderCellLbl: Label '<td colspan="2" style="background-color:#000000;color:#ffffff;font-weight:bold;font-size:1.17em;padding:10px;">%1</td>', Locked = true;
     begin
-        TableHtml := '<table border="1" cellpadding="0" cellspacing="0" style="border-collapse:collapse; width:100%;">';
+        if UseCurrentSnapshot then begin
+            DetectionDateLabel := 'Fecha Detección';
+            DetectionDateText := Format(ComparisonFluctuation."Detection Date", 0, '<Day,2>/<Month,2>/<Year4> <Hours24,2>:<Minutes,2>');
+            BOMCostLabel := 'Coste LM';
+            BOMTotalCost := ComparisonFluctuation."Current BOM Total Cost";
+            GeneralCosts := ComparisonFluctuation."Current General Costs";
+            EXWORKStandard := ComparisonFluctuation."Current EXWORK Standard";
+        end else begin
+            DetectionDateLabel := 'Fecha Fijación';
+            DetectionDateText := Format(ComparisonFluctuation."Fixed Date", 0, '<Day,2>/<Month,2>/<Year4> <Hours24,2>:<Minutes,2>');
+            BOMCostLabel := 'Coste LM Fijado';
+            BOMTotalCost := ComparisonFluctuation."Fixed BOM Total Cost";
+            GeneralCosts := ComparisonFluctuation."Fixed General Costs";
+            EXWORKStandard := ComparisonFluctuation."Fixed EXWORK Standard";
+        end;
 
-        // Fecha de fijación
-        TableHtml += StrSubstNo(FieldRowLbl,
-            '',
-            'Fecha Fijación',
-            Format(FixedFluctuation."Fixed Date", 0, '<Day,2>/<Month,2>/<Year4> <Hours24,2>:<Minutes,2>'));
+        TableHtml := '<table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">';
+        TableHtml += '<tr>' + StrSubstNo(HeaderCellLbl, ComparisonTitle) + '<td width="4%"></td>';
+        TableHtml += StrSubstNo(HeaderCellLbl, 'VERSIÓN ACTUAL (' + Format(CurrentHeader."BOM Version") + ')') + '</tr>';
+        TableHtml += '<tr><td colspan="5" height="10"></td></tr>';
 
-        // Fijado por
-        TableHtml += StrSubstNo(FieldRowLbl,
-            '',
-            'Fijado por',
-            FixedFluctuation."Fixed By");
-
-        // Lote Receta
-        TableHtml += StrSubstNo(FieldRowLbl,
-            GetFieldChangeStyle(FixedFluctuation."Recipe Lot", CompareHeader."Lote Receta"),
-            'Lote Receta',
-            Format(FixedFluctuation."Recipe Lot"));
-
-        // Unidad Base
-        TableHtml += StrSubstNo(FieldRowLbl,
-            GetFieldChangeStyle(FixedFluctuation."Unit of Measure", CompareHeader."Base Unit of Measure"),
-            'Unidad Base',
-            FixedFluctuation."Unit of Measure");
-
-        // Coste LM Fijado
-        TableHtml += StrSubstNo(FieldRowLbl,
-            GetFieldChangeStyle(FixedFluctuation."Fixed BOM Total Cost", CompareHeader.CosteLMFijado),
-            'Coste LM Fijado',
-            Format(FixedFluctuation."Fixed BOM Total Cost", 0, '<Precision,2:2><Standard Format,0>') + ' €');
-
-        // Costes Generales
-        TableHtml += StrSubstNo(FieldRowLbl,
-            GetFieldChangeStyle(FixedFluctuation."Fixed General Costs", CompareHeader.CostesGenerales),
-            'Costes Generales',
-            Format(FixedFluctuation."Fixed General Costs", 0, '<Precision,2:2><Standard Format,0>') + ' €');
-
-        // ExWork
-        TableHtml += StrSubstNo(FieldRowLbl,
-            GetFieldChangeStyle(FixedFluctuation."Fixed EXWORK Standard", CompareHeader.ExWork),
-            'ExWork',
-            Format(FixedFluctuation."Fixed EXWORK Standard", 0, '<Precision,2:2><Standard Format,0>') + ' €');
+        TableHtml += BuildRecipeComparisonRow(DetectionDateLabel, DetectionDateText, 'Fecha Versión', Format(CurrentHeader."Version Date"), '', HasComparisonBaseline, true);
+        TableHtml += BuildRecipeComparisonRow('Lote Receta', Format(ComparisonFluctuation."Recipe Lot"), 'Lote Receta', Format(CurrentHeader."Lote Receta"),
+            GetNumericChangeColor(CurrentHeader."Lote Receta", ComparisonFluctuation."Recipe Lot", HasComparisonBaseline), HasComparisonBaseline, false);
+        TableHtml += BuildRecipeComparisonRow('Unidad Base', ComparisonFluctuation."Unit of Measure", 'Unidad Base', CurrentHeader."Base Unit of Measure", '', HasComparisonBaseline, false);
+        TableHtml += BuildRecipeComparisonRow(BOMCostLabel, Format(Round(BOMTotalCost, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+            'Coste LM Fijado', Format(Round(CurrentHeader.CosteLMFijado, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+            GetNumericChangeColor(Round(CurrentHeader.CosteLMFijado, 0.01), Round(BOMTotalCost, 0.01), HasComparisonBaseline), HasComparisonBaseline, false);
+        TableHtml += BuildRecipeComparisonRow('Costes Generales', Format(Round(GeneralCosts, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+            'Costes Generales', Format(Round(CurrentHeader.CostesGenerales, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+            GetNumericChangeColor(Round(CurrentHeader.CostesGenerales, 0.01), Round(GeneralCosts, 0.01), HasComparisonBaseline), HasComparisonBaseline, false);
+        TableHtml += BuildRecipeComparisonRow('ExWork', Format(Round(EXWORKStandard, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+            'ExWork', Format(Round(CurrentHeader.ExWork, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+            GetNumericChangeColor(Round(CurrentHeader.ExWork, 0.01), Round(EXWORKStandard, 0.01), HasComparisonBaseline), HasComparisonBaseline, false);
 
         TableHtml += '</table>';
         exit(TableHtml);
     end;
 
-    //JMC - 2026-07-01
-    local procedure BuildCurrentVersionTable(var CurrentHeader: Record 50024; var FixedFluctuation: Record "CP Recipe Price Fluctuation"): Text
+    local procedure BuildRecipeComparisonRow(LeftName: Text; LeftValue: Text; RightName: Text; RightValue: Text; RightColor: Text; HasComparisonBaseline: Boolean; IsFirstRow: Boolean): Text
     var
-        TableHtml: Text;
-        FieldRowLbl: Label '<tr%1><td style="font-weight:bold;padding:8px;background-color:#f0f0f0;">%2</td><td style="padding:8px;">%3</td></tr>', Comment = '%1=Style attribute, %2=Field name, %3=Field value';
+        RowHtml: Text;
+        NameCellLbl: Label '<td width="24%2" style="border:1px solid #888888;font-weight:bold;padding:8px;background-color:#f0f0f0;">%1</td>', Locked = true;
+        ValueCellLbl: Label '<td width="24%3" style="border:1px solid #888888;padding:8px;%1">%2</td>', Locked = true;
     begin
-        TableHtml := '<table border="1" cellpadding="0" cellspacing="0" style="border-collapse:collapse; width:100%;">';
+        RowHtml := '<tr>';
+        if HasComparisonBaseline then begin
+            RowHtml += StrSubstNo(NameCellLbl, LeftName, '%');
+            RowHtml += StrSubstNo(ValueCellLbl, '', LeftValue, '%');
+        end else
+            if IsFirstRow then
+                RowHtml += '<td colspan="2" rowspan="6" valign="top" style="padding:8px;">No existe una detección anterior a la receta fijada para realizar la comparación.</td>';
 
-        // Versión
-        TableHtml += StrSubstNo(FieldRowLbl,
-            '',
-            'Versión LM',
-            Format(CurrentHeader."BOM Version"));
-
-        // Fecha Versión
-        TableHtml += StrSubstNo(FieldRowLbl,
-            '',
-            'Fecha Versión',
-            Format(CurrentHeader."Version Date"));
-
-        // Lote Receta
-        TableHtml += StrSubstNo(FieldRowLbl,
-            GetFieldChangeStyle(CurrentHeader."Lote Receta", FixedFluctuation."Recipe Lot"),
-            'Lote Receta',
-            Format(CurrentHeader."Lote Receta"));
-
-        // Unidad Base
-        TableHtml += StrSubstNo(FieldRowLbl,
-            GetFieldChangeStyle(CurrentHeader."Base Unit of Measure", FixedFluctuation."Unit of Measure"),
-            'Unidad Base',
-            CurrentHeader."Base Unit of Measure");
-
-        // Coste LM Fijado
-        TableHtml += StrSubstNo(FieldRowLbl,
-            GetFieldChangeStyle(CurrentHeader.CosteLMFijado, FixedFluctuation."Fixed BOM Total Cost"),
-            'Coste LM Fijado',
-            Format(CurrentHeader.CosteLMFijado, 0, '<Precision,2:2><Standard Format,0>') + ' €');
-
-        // Costes Generales
-        TableHtml += StrSubstNo(FieldRowLbl,
-            GetFieldChangeStyle(CurrentHeader.CostesGenerales, FixedFluctuation."Fixed General Costs"),
-            'Costes Generales',
-            Format(CurrentHeader.CostesGenerales, 0, '<Precision,2:2><Standard Format,0>') + ' €');
-
-        // ExWork
-        TableHtml += StrSubstNo(FieldRowLbl,
-            GetFieldChangeStyle(CurrentHeader.ExWork, FixedFluctuation."Fixed EXWORK Standard"),
-            'ExWork',
-            Format(CurrentHeader.ExWork, 0, '<Precision,2:2><Standard Format,0>') + ' €');
-
-        TableHtml += '</table>';
-        exit(TableHtml);
+        RowHtml += '<td width="4%"></td>';
+        RowHtml += StrSubstNo(NameCellLbl, RightName, '%');
+        RowHtml += StrSubstNo(ValueCellLbl, RightColor, RightValue, '%');
+        RowHtml += '</tr>';
+        exit(RowHtml);
     end;
 
     //JMC - 2026-07-01
@@ -1433,7 +1465,6 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
     var
         CurrentLines: Record 50025;
         CurrentHeader: Record 50024;
-        ComponentItem: Record Item;
         TableHtml: Text;
         RowHtml: Text;
         QuantityPerLot: Decimal;
@@ -1466,11 +1497,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
             // Calcular Cantidad por Lote = Quantity per * Lote Receta
             QuantityPerLot := CurrentLines."Quantity per" * CurrentHeader."Lote Receta";
 
-            // Obtener el Coste Estándar Marcado (CosteUnitario del componente)
-            if ComponentItem.Get(CurrentLines."No.") then
-                TotalCost := QuantityPerLot * CurrentLines.CosteUnitario
-            else
-                TotalCost := 0;
+            TotalCost := QuantityPerLot * CurrentLines.CosteUnitario;
 
             RowHtml += '<tr>';
             RowHtml += '<td style="padding:4px;">' + CurrentLines."No." + '</td>';
@@ -1553,19 +1580,32 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
     end;
 
     //JMC - 2026-06-22
-    local procedure GetBOMVersionEmailRecipients(): Text
+    local procedure GetBOMVersionEmailRecipients(ItemLineCode: Code[20]): Text
     var
         Recipient: Record "Fluctuation Recipient";
         Recipients: Text;
     begin
-        // Obtener destinatarios de la tabla Fluctuation Recipient (tipos PT y CA)
-        Recipient.SetFilter("Recipient Type", '%1|%2', "Fluctuation Recipient Type"::PT, "Fluctuation Recipient Type"::CA);
+        case ItemLineCode of
+            'ALIMENTACION':
+                Recipient.SetRange("Recipient Type", "Fluctuation Recipient Type"::PT);
+            'CATERING':
+                Recipient.SetRange("Recipient Type", "Fluctuation Recipient Type"::CA);
+            else begin
+                Session.LogMessage('CP0001', 'Recipe version email not sent: unrecognized LINEA dimension.', Verbosity::Warning, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'Recipe version email');
+                exit('');
+            end;
+        end;
+
         if Recipient.FindSet() then
             repeat
-                if Recipients <> '' then
-                    Recipients += ';';
-                Recipients += Recipient."Email Address";
+                if Recipient."Email Address" <> '' then begin
+                    if Recipients <> '' then
+                        Recipients += ';';
+                    Recipients += Recipient."Email Address";
+                end;
             until Recipient.Next() = 0;
+        if Recipients = '' then
+            Session.LogMessage('CP0002', 'Recipe version email not sent: no recipients configured for the recipient type.', Verbosity::Warning, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'Recipe version email');
         exit(Recipients);
     end;
 
@@ -1691,6 +1731,16 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
 
         TableHtml += '</table>';
         exit(TableHtml);
+    end;
+
+    local procedure GetNumericChangeColor(CurrentValue: Decimal; CompareValue: Decimal; HasComparisonBaseline: Boolean): Text
+    begin
+        if not HasComparisonBaseline or (CurrentValue = CompareValue) then
+            exit('');
+
+        if CurrentValue > CompareValue then
+            exit('background-color:#ffcccc;');
+        exit('background-color:#ccffcc;');
     end;
 
     //JMC - 2026-06-22

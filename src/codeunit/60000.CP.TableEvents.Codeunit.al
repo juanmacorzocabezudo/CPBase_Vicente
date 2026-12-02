@@ -401,9 +401,7 @@ codeunit 60000 "Table Events"
                     BOMAditionalCostVersion.Insert();
                 UNTIL BOMAditionalCost.Next() = 0;
 
-            // Comparar con versión anterior y enviar email si hay cambios
-            IF PreviousVersionNum > 0 THEN
-                RecipeFluctuationMgt.CompareAndSendBOMVersionEmail(ItemRefreshed."No.", PreviousVersionNum, VersionNum);
+            RecipeFluctuationMgt.CompareAndSendBOMVersionEmail(ItemRefreshed."No.", PreviousVersionNum, VersionNum);
 
             // Mensaje de confirmación
             MESSAGE(VersionArchivedMsg, VersionNum, ItemRefreshed."No.");

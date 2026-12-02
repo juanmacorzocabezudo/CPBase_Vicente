@@ -321,13 +321,14 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
 
     local procedure BuildItemPriceDetailsHtml(RowsHtml: Text): Text
     var
+        RecipeFluctuationMgt: Codeunit "CP Recipe Fluctuation Mgt";
         DetailsHtml: Text;
     begin
         if RowsHtml = '' then
             exit('');
         DetailsHtml := ItemPriceDetailsHdrLbl;
         DetailsHtml += TableOpenLbl;
-        DetailsHtml += TableHdrLbl;
+        DetailsHtml += RecipeFluctuationMgt.BuildItemPriceDetailsHeader();
         DetailsHtml += RowsHtml;
         DetailsHtml += TableCloseLbl;
         exit(DetailsHtml);
@@ -356,7 +357,6 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
         VerifyNoRecipesMsg: Label 'Verificación completada. No se encontraron componentes de LM afectados por los productos modificados.';
         ItemPriceDetailsHdrLbl: Label '<h3>Productos con cambio de precio</h3>';
         TableOpenLbl: Label '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">', Locked = true;
-        TableHdrLbl: Label '<tr style="background-color:#333;color:#fff;"><th>Código</th><th>Descripción</th><th>Marca</th><th>Tipo</th><th>Precio Anterior</th><th>Precio Nuevo</th></tr>', Comment = '#333 and #fff are HTML hex color codes, not placeholders.';
         TableCloseLbl: Label '</table>', Locked = true;
         RowTdLbl: Label '<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td></tr>', Locked = true;
 }
