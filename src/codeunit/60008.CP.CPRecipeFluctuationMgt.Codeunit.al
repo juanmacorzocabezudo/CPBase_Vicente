@@ -413,6 +413,8 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         User: Record User;
         Body: Text;
         ModifiedByName: Text[80];
+        DisplayPreviousCost: Decimal;
+        DisplayCurrentCost: Decimal;
         ModifiedByLbl: Label '<p><strong>Modificado por:</strong> %1</p>', Comment = '%1 = User full name';
     begin
         Body := '<h2>Fluctuación de coste detectada</h2>';
@@ -451,9 +453,11 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
                 Body += StrSubstNo(EmailTdLbl, TempBufferEntries."Item No.");
                 Body += StrSubstNo(EmailTdLbl, Item.Description);
                 if IncludeCosts then begin
-                    Body += StrSubstNo(EmailTdLbl, Format(TempBufferEntries."Previous Standard Cost"));
-                    Body += StrSubstNo(EmailTdLbl, Format(TempBufferEntries."Current Standard Cost"));
-                    Body += '<td>' + Format(TempBufferEntries."Fluctuation Amount") + ' (' + Format(TempBufferEntries."Fluctuation %", 0, '<Precision,2:2><Standard Format,9>') + ' %)</td>';
+                    DisplayPreviousCost := Round(TempBufferEntries."Previous Standard Cost", 0.01);
+                    DisplayCurrentCost := Round(TempBufferEntries."Current Standard Cost", 0.01);
+                    Body += StrSubstNo(EmailTdLbl, Format(DisplayPreviousCost, 0, '<Precision,2:2><Standard Format,0>'));
+                    Body += StrSubstNo(EmailTdLbl, Format(DisplayCurrentCost, 0, '<Precision,2:2><Standard Format,0>'));
+                    Body += '<td>' + Format(DisplayCurrentCost - DisplayPreviousCost, 0, '<Precision,2:2><Standard Format,0>') + ' (' + Format(TempBufferEntries."Fluctuation %", 0, '<Precision,2:2><Standard Format,9>') + ' %)</td>';
                 end;
                 Body += '</tr>';
             until TempBufferEntries.Next() = 0;
