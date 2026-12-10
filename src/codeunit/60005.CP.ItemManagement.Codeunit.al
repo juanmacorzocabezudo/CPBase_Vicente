@@ -1,5 +1,55 @@
 codeunit 60005 "Item Management"
 {
+    [EventSubscriber(ObjectType::Table, Database::Item, 'OnBeforeInsertEvent', '', false, false)]
+    local procedure OnBeforeInsertItem(var Rec: Record Item; RunTrigger: Boolean)
+    begin
+        if Rec.IsTemporary() or not Rec.Blocked then
+            exit;
+
+        UpdateBlockedDescription(Rec);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::Item, 'OnBeforeModifyEvent', '', false, false)]
+    local procedure OnBeforeModifyItem(var Rec: Record Item; var xRec: Record Item; RunTrigger: Boolean)
+    var
+        PreviousItem: Record Item;
+    begin
+        if Rec.IsTemporary() then
+            exit;
+
+        PreviousItem.SetLoadFields(Blocked);
+        PreviousItem.Get(Rec."No.");
+        if Rec.Blocked = PreviousItem.Blocked then
+            exit;
+
+        UpdateBlockedDescription(Rec);
+    end;
+
+    local procedure UpdateBlockedDescription(var Item: Record Item)
+    var
+        NewDescription: Text;
+        PrefixLbl: Label '(BLOQ)', Locked = true;
+        DescriptionTooLongErr: Label 'No se puede bloquear el producto %1: su descripción no tiene espacio para el prefijo (BLOQ). Acorta la descripción e inténtalo de nuevo.', Comment = '%1 = Item No.';
+    begin
+        if Item.Blocked then begin
+            if CopyStr(Item.Description, 1, StrLen(PrefixLbl)) = PrefixLbl then
+                exit;
+
+            NewDescription := PrefixLbl + ' ' + Item.Description;
+            if StrLen(NewDescription) > MaxStrLen(Item.Description) then
+                Error(DescriptionTooLongErr, Item."No.");
+        end else begin
+            if CopyStr(Item.Description, 1, StrLen(PrefixLbl)) <> PrefixLbl then
+                exit;
+
+            NewDescription := CopyStr(Item.Description, StrLen(PrefixLbl) + 1);
+            if CopyStr(NewDescription, 1, 1) = ' ' then
+                NewDescription := CopyStr(NewDescription, 2);
+        end;
+
+        Item.Validate(Description, NewDescription);
+    end;
+
     procedure DuplicateItem(var SourceItem: Record Item)
     var
         NewItem: Record Item;

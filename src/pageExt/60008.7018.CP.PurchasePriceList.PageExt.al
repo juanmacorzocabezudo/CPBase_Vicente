@@ -256,7 +256,8 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
                             NewPrice := BestVendorLine."Direct Unit Cost";
                             if PreviousPrice <> NewPrice then
                                 if Item.Get(ItemNo) then
-                                    ItemDetailRows += StrSubstNo(RowTdLbl, ItemNo, Item.Description, Item.MarcaProveedor, GetItemTypeLabel(Item."No. Series"), Format(PreviousPrice), Format(NewPrice));
+                                    if not Item.Blocked then
+                                        ItemDetailRows += StrSubstNo(RowTdLbl, ItemNo, Item.Description, Item.MarcaProveedor, GetItemTypeLabel(Item."No. Series"), Format(PreviousPrice), Format(NewPrice));
                             ProcessedItemsForDetails.Add(ItemNo);
                             DetailCaptured := true;
                         end;

@@ -423,6 +423,11 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Codeunit Item Management - NamedType ProductAlreadyActiveErr</note>
         </trans-unit>
+        <trans-unit id="Codeunit 890326410 - Method 1234521705 - NamedType 3044638847" size-unit="char" translate="yes" xml:space="preserve">
+          <source>No se puede bloquear el producto %1: su descripción no tiene espacio para el prefijo (BLOQ). Acorta la descripción e inténtalo de nuevo.</source>
+          <note from="Developer" annotates="general" priority="2">%1 = Item No.</note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit Item Management - Method UpdateBlockedDescription - NamedType DescriptionTooLongErr</note>
+        </trans-unit>
         <trans-unit id="Codeunit 824241395 - Method 1467857412 - NamedType 2190520327" size-unit="char" translate="yes" xml:space="preserve">
           <source>Recipe version %1 has been successfully archived for item %2.</source>
           <note from="Developer" annotates="general" priority="2">%1 = Version Number, %2 = Item No.</note>

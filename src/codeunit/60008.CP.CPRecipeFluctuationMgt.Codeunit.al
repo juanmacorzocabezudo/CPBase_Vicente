@@ -332,6 +332,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
 
     procedure FlushConsolidatedEmail()
     var
+        Item: Record Item;
         TempPTBuffer: Record "CP Recipe Price Fluctuation" temporary;
         TempCABuffer: Record "CP Recipe Price Fluctuation" temporary;
         TempOtherBuffer: Record "CP Recipe Price Fluctuation" temporary;
@@ -343,20 +344,23 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         // Classify entries by series into separate temp buffers
         if TempEmailBuffer.FindSet() then
             repeat
-                case TempEmailBuffer."Item No. Series" of
-                    'M_PT':
-                        begin
-                            TempPTBuffer.TransferFields(TempEmailBuffer);
-                            if TempPTBuffer.Insert() then;
-                        end;
-                    'M_CA':
-                        begin
-                            TempCABuffer.TransferFields(TempEmailBuffer);
-                            if TempCABuffer.Insert() then;
-                        end;
-                    else
-                        ClassifyByParentRecipes(TempEmailBuffer, TempPTBuffer, TempCABuffer, TempOtherBuffer);
-                end;
+                TempEmailBuffer.TestField("Item No.");
+                Item.Get(TempEmailBuffer."Item No.");
+                if not Item.Blocked then
+                    case TempEmailBuffer."Item No. Series" of
+                        'M_PT':
+                            begin
+                                TempPTBuffer.TransferFields(TempEmailBuffer);
+                                if TempPTBuffer.Insert() then;
+                            end;
+                        'M_CA':
+                            begin
+                                TempCABuffer.TransferFields(TempEmailBuffer);
+                                if TempCABuffer.Insert() then;
+                            end;
+                        else
+                            ClassifyByParentRecipes(TempEmailBuffer, TempPTBuffer, TempCABuffer, TempOtherBuffer);
+                    end;
             until TempEmailBuffer.Next() = 0;
 
         Subject := ConsolidatedEmailSubjectLbl;
@@ -940,8 +944,10 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
 
         SuppressEvents := true;
         ClearEmailBuffer();
-        SetEmailTriggerSource(StrSubstNo(TriggerItemCostChangedLbl, Rec."No.", Rec.Description));
-        SetEmailTriggerCosts(xRec."Standard Cost", Rec."Standard Cost");
+        if not Rec.Blocked then begin
+            SetEmailTriggerSource(StrSubstNo(TriggerItemCostChangedLbl, Rec."No.", Rec.Description));
+            SetEmailTriggerCosts(xRec."Standard Cost", Rec."Standard Cost");
+        end;
 
         // Mismo flujo iterativo que ProcessParentRecipes para evitar duplicados / costes intermedios.
         RecalcAndRecordAncestorFluctuations(Rec."No.");
@@ -1047,12 +1053,14 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         SavedCurrentCost := TriggerItemCurrentCost;
         SavedHasTriggerCosts := HasTriggerCosts;
         ClearEmailBuffer();
-        if SavedHasTriggerCosts then
-            SetEmailTriggerCosts(SavedPreviousCost, SavedCurrentCost);
-        if ComponentItem.Get(ComponentItemNo) then
-            SetEmailTriggerSource(StrSubstNo(TriggerRawMaterialLbl, ComponentItemNo, ComponentItem.Description))
-        else
-            SetEmailTriggerSource(StrSubstNo(TriggerRawMaterialNoDescLbl, ComponentItemNo));
+        if ComponentItem.Get(ComponentItemNo) then begin
+            if not ComponentItem.Blocked then begin
+                if SavedHasTriggerCosts then
+                    SetEmailTriggerCosts(SavedPreviousCost, SavedCurrentCost);
+                SetEmailTriggerSource(StrSubstNo(TriggerRawMaterialLbl, ComponentItemNo, ComponentItem.Description));
+            end;
+        end else
+            Session.LogMessage('CP0004', 'Fluctuation email origin excluded because the item no longer exists.', Verbosity::Warning, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'Recipe email');
 
         // Recalcula iterativamente hasta estabilizar y registra a lo sumo una fluctuación por item.
         // Esto evita duplicados tanto en cadenas lineales como en topologías "diamante".
@@ -1088,6 +1096,8 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         EmailBody: Text;
         ComponentsTableHtml: Text;
         Recipients: Text;
+        CostRecipients: Text;
+        InfoRecipients: Text;
         Subject: Text;
         ModifiedByName: Text[80];
         ComparisonTitle: Text;
@@ -1095,6 +1105,8 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         IsCatering: Boolean;
         UseCurrentSnapshot: Boolean;
         HasComparisonBaseline: Boolean;
+        IncludeCosts: Boolean;
+        RecipientGroup: Integer;
         SubjectLbl: Label 'Cambios en versión de receta - %1 (Receta fijada → v%2)', Comment = '%1=Item No, %2=Current Version';
         CateringSubjectLbl: Label 'Cambios en versión de receta - %1 (Versión anterior a la fijada → v%2)', Comment = '%1=Item No, %2=Current Version';
         ModifiedByLbl: Label '<p><strong>Modificado por:</strong> %1</p>', Comment = '%1 = User full name';
@@ -1115,10 +1127,12 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
 
         if not Item.Get(ItemNo) then
             exit;
+        if Item.Blocked then
+            exit;
 
         ItemLineCode := GetItemLineCode(ItemNo);
-        Recipients := GetBOMVersionEmailRecipients(ItemLineCode);
-        if Recipients = '' then
+        GetBOMVersionEmailRecipients(ItemLineCode, CostRecipients, InfoRecipients);
+        if (CostRecipients = '') and (InfoRecipients = '') then
             exit;
 
         ComparisonFluctuation := FixedFluctuation;
@@ -1133,60 +1147,53 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
             UseCurrentSnapshot := false;
         end;
 
-        EmailBody := '<html><body>';
-        EmailBody += '<h2>Cambios en versión de receta certificada</h2>';
-        EmailBody += '<p><strong>Producto:</strong> ' + ItemNo + ' - ' + Item.Description + '</p>';
         ModifiedByName := CopyStr(UserId(), 1, MaxStrLen(ModifiedByName));
         User.SetRange("User Name", UserId());
         if User.FindFirst() then
             if User."Full Name" <> '' then
                 ModifiedByName := User."Full Name";
-        EmailBody += StrSubstNo(ModifiedByLbl, ModifiedByName);
-        EmailBody += '<br/>';
-        EmailBody += BuildRecipeComparisonTable(CurrentHeader, ComparisonFluctuation, ComparisonTitle, UseCurrentSnapshot, HasComparisonBaseline);
-
-        if PreviousVersion = 0 then begin
-            ComponentsTableHtml := BuildCurrentVersionComponentsTable(ItemNo, CurrentVersion);
-            EmailBody += '<br/><br/>';
-            EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES ACTUALES</h3>';
-            EmailBody += '<p>No existe una versión archivada anterior para comparar los componentes.</p>';
-            if ComponentsTableHtml <> '' then
-                EmailBody += ComponentsTableHtml
-            else
-                EmailBody += '<p>Sin componentes actuales.</p>';
-        end else begin
-            ComponentsTableHtml := BuildComponentsComparisonTables(ItemNo, PreviousVersion, CurrentVersion);
-            if ComponentsTableHtml <> '' then begin
-                EmailBody += '<br/><br/>';
-                EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES CON CAMBIOS</h3>';
-                EmailBody += ComponentsTableHtml;
-            end;
-        end;
-
-        EmailBody += '</body></html>';
-
         if IsCatering then
             Subject := StrSubstNo(CateringSubjectLbl, ItemNo, CurrentVersion)
         else
             Subject := StrSubstNo(SubjectLbl, ItemNo, CurrentVersion);
-        SendBOMVersionEmail(Recipients, Subject, EmailBody);
-    end;
 
-    //JMC - 2026-07-16
-    local procedure WasComponentModifiedFromStandardCost(ComponentItemNo: Code[20]): Boolean
-    var
-        ComponentFluctuation: Record "CP Recipe Price Fluctuation";
-        CutoffDateTime: DateTime;
-    begin
-        // Verificar si el componente tiene una fluctuación de coste estándar reciente (últimas 24 horas)
-        CutoffDateTime := CurrentDateTime - (24 * 60 * 60 * 1000); // 24 horas atrás
+        for RecipientGroup := 1 to 2 do begin
+            IncludeCosts := RecipientGroup = 1;
+            if IncludeCosts then
+                Recipients := CostRecipients
+            else
+                Recipients := InfoRecipients;
 
-        ComponentFluctuation.Reset();
-        ComponentFluctuation.SetRange("Item No.", ComponentItemNo);
-        ComponentFluctuation.SetRange("Change Source", ComponentFluctuation."Change Source"::AlxModCosteEstandar);
-        ComponentFluctuation.SetFilter("Detection Date", '>=%1', CutoffDateTime);
+            if Recipients <> '' then begin
+                EmailBody := '<html><body>';
+                EmailBody += '<h2>Cambios en versión de receta certificada</h2>';
+                EmailBody += '<p><strong>Producto:</strong> ' + ItemNo + ' - ' + Item.Description + '</p>';
+                EmailBody += StrSubstNo(ModifiedByLbl, ModifiedByName);
+                EmailBody += '<br/>';
+                EmailBody += BuildRecipeComparisonTable(CurrentHeader, ComparisonFluctuation, ComparisonTitle, UseCurrentSnapshot, HasComparisonBaseline, IncludeCosts);
 
-        exit(not ComponentFluctuation.IsEmpty);
+                if PreviousVersion = 0 then begin
+                    ComponentsTableHtml := BuildCurrentVersionComponentsTable(ItemNo, CurrentVersion, IncludeCosts);
+                    EmailBody += '<br/><br/>';
+                    EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES ACTUALES</h3>';
+                    EmailBody += '<p>No existe una versión archivada anterior para comparar los componentes.</p>';
+                    if ComponentsTableHtml <> '' then
+                        EmailBody += ComponentsTableHtml
+                    else
+                        EmailBody += '<p>Sin componentes actuales disponibles para mostrar.</p>';
+                end else begin
+                    ComponentsTableHtml := BuildComponentsComparisonTables(ItemNo, PreviousVersion, CurrentVersion, IncludeCosts);
+                    if ComponentsTableHtml <> '' then begin
+                        EmailBody += '<br/><br/>';
+                        EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES CON CAMBIOS</h3>';
+                        EmailBody += ComponentsTableHtml;
+                    end;
+                end;
+
+                EmailBody += '</body></html>';
+                SendBOMVersionEmail(Recipients, Subject, EmailBody);
+            end;
+        end;
     end;
 
     local procedure GetItemLineCode(ItemNo: Code[20]): Code[20]
@@ -1219,7 +1226,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         exit(PreviousFluctuation.FindLast());
     end;
 
-    local procedure BuildRecipeComparisonTable(CurrentHeader: Record 50024; ComparisonFluctuation: Record "CP Recipe Price Fluctuation"; ComparisonTitle: Text; UseCurrentSnapshot: Boolean; HasComparisonBaseline: Boolean): Text
+    local procedure BuildRecipeComparisonTable(CurrentHeader: Record 50024; ComparisonFluctuation: Record "CP Recipe Price Fluctuation"; ComparisonTitle: Text; UseCurrentSnapshot: Boolean; HasComparisonBaseline: Boolean; IncludeCosts: Boolean): Text
     var
         TableHtml: Text;
         DetectionDateLabel: Text;
@@ -1251,25 +1258,27 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         TableHtml += StrSubstNo(HeaderCellLbl, 'VERSIÓN ACTUAL (' + Format(CurrentHeader."BOM Version") + ')') + '</tr>';
         TableHtml += '<tr><td colspan="5" height="10"></td></tr>';
 
-        TableHtml += BuildRecipeComparisonRow(DetectionDateLabel, DetectionDateText, 'Fecha Versión', Format(CurrentHeader."Version Date"), '', HasComparisonBaseline, true);
+        TableHtml += BuildRecipeComparisonRow(DetectionDateLabel, DetectionDateText, 'Fecha Versión', Format(CurrentHeader."Version Date"), '', HasComparisonBaseline, true, IncludeCosts);
         TableHtml += BuildRecipeComparisonRow('Lote Receta', Format(ComparisonFluctuation."Recipe Lot"), 'Lote Receta', Format(CurrentHeader."Lote Receta"),
-            GetNumericChangeColor(CurrentHeader."Lote Receta", ComparisonFluctuation."Recipe Lot", HasComparisonBaseline), HasComparisonBaseline, false);
-        TableHtml += BuildRecipeComparisonRow('Unidad Base', ComparisonFluctuation."Unit of Measure", 'Unidad Base', CurrentHeader."Base Unit of Measure", '', HasComparisonBaseline, false);
-        TableHtml += BuildRecipeComparisonRow(BOMCostLabel, Format(Round(BOMTotalCost, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
-            'Coste LM Fijado', Format(Round(CurrentHeader.CosteLMFijado, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
-            GetNumericChangeColor(Round(CurrentHeader.CosteLMFijado, 0.01), Round(BOMTotalCost, 0.01), HasComparisonBaseline), HasComparisonBaseline, false);
-        TableHtml += BuildRecipeComparisonRow('Costes Generales', Format(Round(GeneralCosts, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
-            'Costes Generales', Format(Round(CurrentHeader.CostesGenerales, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
-            GetNumericChangeColor(Round(CurrentHeader.CostesGenerales, 0.01), Round(GeneralCosts, 0.01), HasComparisonBaseline), HasComparisonBaseline, false);
-        TableHtml += BuildRecipeComparisonRow('ExWork', Format(Round(EXWORKStandard, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
-            'ExWork', Format(Round(CurrentHeader.ExWork, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
-            GetNumericChangeColor(Round(CurrentHeader.ExWork, 0.01), Round(EXWORKStandard, 0.01), HasComparisonBaseline), HasComparisonBaseline, false);
+            GetNumericChangeColor(CurrentHeader."Lote Receta", ComparisonFluctuation."Recipe Lot", HasComparisonBaseline), HasComparisonBaseline, false, IncludeCosts);
+        TableHtml += BuildRecipeComparisonRow('Unidad Base', ComparisonFluctuation."Unit of Measure", 'Unidad Base', CurrentHeader."Base Unit of Measure", '', HasComparisonBaseline, false, IncludeCosts);
+        if IncludeCosts then begin
+            TableHtml += BuildRecipeComparisonRow(BOMCostLabel, Format(Round(BOMTotalCost, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+                'Coste LM Fijado', Format(Round(CurrentHeader.CosteLMFijado, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+                GetNumericChangeColor(Round(CurrentHeader.CosteLMFijado, 0.01), Round(BOMTotalCost, 0.01), HasComparisonBaseline), HasComparisonBaseline, false, IncludeCosts);
+            TableHtml += BuildRecipeComparisonRow('Costes Generales', Format(Round(GeneralCosts, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+                'Costes Generales', Format(Round(CurrentHeader.CostesGenerales, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+                GetNumericChangeColor(Round(CurrentHeader.CostesGenerales, 0.01), Round(GeneralCosts, 0.01), HasComparisonBaseline), HasComparisonBaseline, false, IncludeCosts);
+            TableHtml += BuildRecipeComparisonRow('ExWork', Format(Round(EXWORKStandard, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+                'ExWork', Format(Round(CurrentHeader.ExWork, 0.01), 0, '<Precision,2:2><Standard Format,0>') + ' €',
+                GetNumericChangeColor(Round(CurrentHeader.ExWork, 0.01), Round(EXWORKStandard, 0.01), HasComparisonBaseline), HasComparisonBaseline, false, IncludeCosts);
+        end;
 
         TableHtml += '</table>';
         exit(TableHtml);
     end;
 
-    local procedure BuildRecipeComparisonRow(LeftName: Text; LeftValue: Text; RightName: Text; RightValue: Text; RightColor: Text; HasComparisonBaseline: Boolean; IsFirstRow: Boolean): Text
+    local procedure BuildRecipeComparisonRow(LeftName: Text; LeftValue: Text; RightName: Text; RightValue: Text; RightColor: Text; HasComparisonBaseline: Boolean; IsFirstRow: Boolean; IncludeCosts: Boolean): Text
     var
         RowHtml: Text;
         NameCellLbl: Label '<td width="24%2" style="border:1px solid #888888;font-weight:bold;padding:8px;background-color:#f0f0f0;">%1</td>', Locked = true;
@@ -1281,7 +1290,10 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
             RowHtml += StrSubstNo(ValueCellLbl, '', LeftValue, '%');
         end else
             if IsFirstRow then
-                RowHtml += '<td colspan="2" rowspan="6" valign="top" style="padding:8px;">No existe una detección anterior a la receta fijada para realizar la comparación.</td>';
+                if IncludeCosts then
+                    RowHtml += '<td colspan="2" rowspan="6" valign="top" style="padding:8px;">No existe una detección anterior a la receta fijada para realizar la comparación.</td>'
+                else
+                    RowHtml += '<td colspan="2" rowspan="3" valign="top" style="padding:8px;">No existe una detección anterior a la receta fijada para realizar la comparación.</td>';
 
         RowHtml += '<td width="4%"></td>';
         RowHtml += StrSubstNo(NameCellLbl, RightName, '%');
@@ -1291,20 +1303,20 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
     end;
 
     //JMC - 2026-07-01
-    local procedure BuildComponentsComparisonTables(ItemNo: Code[20]; PreviousVersion: Integer; CurrentVersion: Integer): Text
+    local procedure BuildComponentsComparisonTables(ItemNo: Code[20]; PreviousVersion: Integer; CurrentVersion: Integer; IncludeCosts: Boolean): Text
     var
         PreviousLines: Record 50025;
         CurrentLines: Record 50025;
         PreviousHeader: Record 50024;
         CurrentHeader: Record 50024;
+        TempUnmatchedPrevious: Record 50025 temporary;
         TempChangedLinesPrev: Record 50025 temporary;
         TempChangedLinesCurr: Record 50025 temporary;
-        ComponentItem: Record Item;
+        MatchedCurrentLineNos: List of [Integer];
         TableHtml: Text;
         PreviousTableHtml: Text;
         CurrentTableHtml: Text;
-        RowHtml: Text;
-        HasChanges: Boolean;
+        FoundPrevious: Boolean;
         PrevQuantityPerLot: Decimal;
         CurrQuantityPerLot: Decimal;
         PrevTotalCost: Decimal;
@@ -1323,73 +1335,70 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         if not CurrentHeader.FindFirst() then
             exit('');
 
-        // Recopilar componentes que han cambiado
+        PreviousLines.SetRange("Parent Item No.", ItemNo);
+        PreviousLines.SetRange("BOM Version", PreviousVersion);
+        PreviousLines.SetRange(Type, PreviousLines.Type::Item);
+        PreviousLines.SetRange(Maquila, false);
+        if PreviousLines.FindSet() then
+            repeat
+                TempUnmatchedPrevious := PreviousLines;
+                TempUnmatchedPrevious.Insert();
+            until PreviousLines.Next() = 0;
+
         CurrentLines.Reset();
         CurrentLines.SetRange("Parent Item No.", ItemNo);
         CurrentLines.SetRange("BOM Version", CurrentVersion);
         CurrentLines.SetRange(Type, CurrentLines.Type::Item);
         CurrentLines.SetRange(Maquila, false);
 
+        // Match unchanged duplicates first, regardless of their line numbers.
         if CurrentLines.FindSet() then
             repeat
-                HasChanges := false;
-                PreviousLines.Reset();
-                PreviousLines.SetRange("Parent Item No.", ItemNo);
-                PreviousLines.SetRange("BOM Version", PreviousVersion);
-                PreviousLines.SetRange("Line No.", CurrentLines."Line No.");
-                PreviousLines.SetRange(Type, PreviousLines.Type::Item);
+                TempUnmatchedPrevious.Reset();
+                TempUnmatchedPrevious.SetRange("No.", CurrentLines."No.");
+                TempUnmatchedPrevious.SetRange("Quantity per", CurrentLines."Quantity per");
+                TempUnmatchedPrevious.SetRange("Variant Code", CurrentLines."Variant Code");
+                if TempUnmatchedPrevious.FindFirst() then begin
+                    MatchedCurrentLineNos.Add(CurrentLines."Line No.");
+                    TempUnmatchedPrevious.Delete();
+                end;
+            until CurrentLines.Next() = 0;
 
-                if PreviousLines.FindFirst() then begin
-                    // Comparar si hay cambios estructurales (ignorar cambios solo de coste)
-                    if (PreviousLines."No." <> CurrentLines."No.") or
-                       (PreviousLines."Quantity per" <> CurrentLines."Quantity per") or
-                       (PreviousLines."Variant Code" <> CurrentLines."Variant Code") then
-                        HasChanges := true;
-                end else
-                    HasChanges := true; // Componente nuevo
+        if CurrentLines.FindSet() then
+            repeat
+                if not MatchedCurrentLineNos.Contains(CurrentLines."Line No.") then begin
+                    TempUnmatchedPrevious.Reset();
+                    TempUnmatchedPrevious.SetRange("No.", CurrentLines."No.");
+                    TempUnmatchedPrevious.SetRange("Line No.", CurrentLines."Line No.");
+                    FoundPrevious := TempUnmatchedPrevious.FindFirst();
+                    if not FoundPrevious then begin
+                        TempUnmatchedPrevious.SetRange("Line No.");
+                        FoundPrevious := TempUnmatchedPrevious.FindFirst();
+                    end;
 
-                if HasChanges then begin
-                    // Verificar si este componente fue modificado desde Coste Estándar
-                    // Si es así, no lo incluimos porque ya generó su propia notificación
-                    if not WasComponentModifiedFromStandardCost(CurrentLines."No.") then begin
-                        // Guardar línea anterior si existe
-                        if PreviousLines."Line No." <> 0 then begin
-                            TempChangedLinesPrev.Init();
-                            TempChangedLinesPrev.TransferFields(PreviousLines);
-                            if not TempChangedLinesPrev.Insert() then;
+                    if FoundPrevious then begin
+                        if IsUnblockedEmailComponent(TempUnmatchedPrevious."No.") then begin
+                            TempChangedLinesPrev := TempUnmatchedPrevious;
+                            TempChangedLinesPrev.Insert();
                         end;
+                        TempUnmatchedPrevious.Delete();
+                    end;
 
-                        // Guardar línea actual
-                        TempChangedLinesCurr.Init();
-                        TempChangedLinesCurr.TransferFields(CurrentLines);
-                        if not TempChangedLinesCurr.Insert() then;
+                    if IsUnblockedEmailComponent(CurrentLines."No.") then begin
+                        TempChangedLinesCurr := CurrentLines;
+                        TempChangedLinesCurr.Insert();
                     end;
                 end;
             until CurrentLines.Next() = 0;
 
-        // Buscar componentes eliminados
-        PreviousLines.Reset();
-        PreviousLines.SetRange("Parent Item No.", ItemNo);
-        PreviousLines.SetRange("BOM Version", PreviousVersion);
-        PreviousLines.SetRange(Type, PreviousLines.Type::Item);
-        PreviousLines.SetRange(Maquila, false);
-
-        if PreviousLines.FindSet() then
+        TempUnmatchedPrevious.Reset();
+        if TempUnmatchedPrevious.FindSet() then
             repeat
-                CurrentLines.Reset();
-                CurrentLines.SetRange("Parent Item No.", ItemNo);
-                CurrentLines.SetRange("BOM Version", CurrentVersion);
-                CurrentLines.SetRange("Line No.", PreviousLines."Line No.");
-
-                if not CurrentLines.FindFirst() then begin
-                    // Componente eliminado - verificar que no fue por cambio de coste estándar
-                    if not WasComponentModifiedFromStandardCost(PreviousLines."No.") then begin
-                        TempChangedLinesPrev.Init();
-                        TempChangedLinesPrev.TransferFields(PreviousLines);
-                        if not TempChangedLinesPrev.Insert() then;
-                    end;
+                if IsUnblockedEmailComponent(TempUnmatchedPrevious."No.") then begin
+                    TempChangedLinesPrev := TempUnmatchedPrevious;
+                    TempChangedLinesPrev.Insert();
                 end;
-            until PreviousLines.Next() = 0;
+            until TempUnmatchedPrevious.Next() = 0;
 
         // Si no hay cambios, devolver cadena vacía
         if TempChangedLinesPrev.IsEmpty() and TempChangedLinesCurr.IsEmpty() then
@@ -1398,7 +1407,9 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         // Construir tabla de VERSIÓN ANTERIOR
         PreviousTableHtml := '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse; width:100%;">';
         PreviousTableHtml += '<tr style="background-color:#666;color:#fff;">';
-        PreviousTableHtml += '<th>Nº</th><th>Descripción</th><th>Marca</th><th>Cantidad por Lote</th><th>Cód. unidad medida</th><th>Coste Estándar Marcado</th><th>Coste Total</th>';
+        PreviousTableHtml += '<th>Nº</th><th>Descripción</th><th>Marca</th><th>Cantidad por Lote</th><th>Cód. unidad medida</th>';
+        if IncludeCosts then
+            PreviousTableHtml += '<th>Coste Estándar Marcado</th><th>Coste Total</th>';
         PreviousTableHtml += '</tr>';
 
         if TempChangedLinesPrev.FindSet() then
@@ -1412,12 +1423,17 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
                 PreviousTableHtml += '<td style="padding:4px;">' + TempChangedLinesPrev."Variant Code" + '</td>';
                 PreviousTableHtml += '<td style="padding:4px; text-align:right;">' + Format(PrevQuantityPerLot, 0, '<Precision,2:2><Standard Format,0>') + '</td>';
                 PreviousTableHtml += '<td style="padding:4px;">' + TempChangedLinesPrev."Unit of Measure Code" + '</td>';
-                PreviousTableHtml += '<td style="padding:4px; text-align:right;">' + Format(TempChangedLinesPrev.CosteUnitario, 0, '<Precision,4:4><Standard Format,0>') + ' €</td>';
-                PreviousTableHtml += '<td style="padding:4px; text-align:right;">' + Format(PrevTotalCost, 0, '<Precision,2:2><Standard Format,0>') + ' €</td>';
+                if IncludeCosts then begin
+                    PreviousTableHtml += '<td style="padding:4px; text-align:right;">' + Format(TempChangedLinesPrev.CosteUnitario, 0, '<Precision,4:4><Standard Format,0>') + ' €</td>';
+                    PreviousTableHtml += '<td style="padding:4px; text-align:right;">' + Format(PrevTotalCost, 0, '<Precision,2:2><Standard Format,0>') + ' €</td>';
+                end;
                 PreviousTableHtml += '</tr>';
             until TempChangedLinesPrev.Next() = 0
         else begin
-            PreviousTableHtml += '<tr><td colspan="7" style="padding:8px; text-align:center; font-style:italic;">Sin componentes previos</td></tr>';
+            if IncludeCosts then
+                PreviousTableHtml += '<tr><td colspan="7" style="padding:8px; text-align:center; font-style:italic;">Sin componentes previos disponibles para mostrar</td></tr>'
+            else
+                PreviousTableHtml += '<tr><td colspan="5" style="padding:8px; text-align:center; font-style:italic;">Sin componentes previos disponibles para mostrar</td></tr>';
         end;
 
         PreviousTableHtml += '</table>';
@@ -1425,7 +1441,9 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         // Construir tabla de VERSIÓN ACTUAL
         CurrentTableHtml := '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse; width:100%;">';
         CurrentTableHtml += '<tr style="background-color:#666;color:#fff;">';
-        CurrentTableHtml += '<th>Nº</th><th>Descripción</th><th>Marca</th><th>Cantidad por Lote</th><th>Cód. unidad medida</th><th>Coste Estándar Marcado</th><th>Coste Total</th>';
+        CurrentTableHtml += '<th>Nº</th><th>Descripción</th><th>Marca</th><th>Cantidad por Lote</th><th>Cód. unidad medida</th>';
+        if IncludeCosts then
+            CurrentTableHtml += '<th>Coste Estándar Marcado</th><th>Coste Total</th>';
         CurrentTableHtml += '</tr>';
 
         if TempChangedLinesCurr.FindSet() then
@@ -1439,12 +1457,17 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
                 CurrentTableHtml += '<td style="padding:4px;">' + TempChangedLinesCurr."Variant Code" + '</td>';
                 CurrentTableHtml += '<td style="padding:4px; text-align:right;">' + Format(CurrQuantityPerLot, 0, '<Precision,2:2><Standard Format,0>') + '</td>';
                 CurrentTableHtml += '<td style="padding:4px;">' + TempChangedLinesCurr."Unit of Measure Code" + '</td>';
-                CurrentTableHtml += '<td style="padding:4px; text-align:right;">' + Format(TempChangedLinesCurr.CosteUnitario, 0, '<Precision,4:4><Standard Format,0>') + ' €</td>';
-                CurrentTableHtml += '<td style="padding:4px; text-align:right;">' + Format(CurrTotalCost, 0, '<Precision,2:2><Standard Format,0>') + ' €</td>';
+                if IncludeCosts then begin
+                    CurrentTableHtml += '<td style="padding:4px; text-align:right;">' + Format(TempChangedLinesCurr.CosteUnitario, 0, '<Precision,4:4><Standard Format,0>') + ' €</td>';
+                    CurrentTableHtml += '<td style="padding:4px; text-align:right;">' + Format(CurrTotalCost, 0, '<Precision,2:2><Standard Format,0>') + ' €</td>';
+                end;
                 CurrentTableHtml += '</tr>';
             until TempChangedLinesCurr.Next() = 0
         else begin
-            CurrentTableHtml += '<tr><td colspan="7" style="padding:8px; text-align:center; font-style:italic;">Sin componentes actuales</td></tr>';
+            if IncludeCosts then
+                CurrentTableHtml += '<tr><td colspan="7" style="padding:8px; text-align:center; font-style:italic;">Sin componentes actuales disponibles para mostrar</td></tr>'
+            else
+                CurrentTableHtml += '<tr><td colspan="5" style="padding:8px; text-align:center; font-style:italic;">Sin componentes actuales disponibles para mostrar</td></tr>';
         end;
 
         CurrentTableHtml += '</table>';
@@ -1465,7 +1488,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
     end;
 
     //JMC - 2026-07-01
-    local procedure BuildCurrentVersionComponentsTable(ItemNo: Code[20]; CurrentVersion: Integer): Text
+    local procedure BuildCurrentVersionComponentsTable(ItemNo: Code[20]; CurrentVersion: Integer; IncludeCosts: Boolean): Text
     var
         CurrentLines: Record 50025;
         CurrentHeader: Record 50024;
@@ -1494,29 +1517,46 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         // Construir tabla HTML
         TableHtml := '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse; width:100%;">';
         TableHtml += '<tr style="background-color:#333;color:#fff;">';
-        TableHtml += '<th>Nº</th><th>Descripción</th><th>Marca</th><th>Cantidad por Lote</th><th>Cód. unidad medida</th><th>Coste Estándar Marcado</th><th>Coste Total</th>';
+        TableHtml += '<th>Nº</th><th>Descripción</th><th>Marca</th><th>Cantidad por Lote</th><th>Cód. unidad medida</th>';
+        if IncludeCosts then
+            TableHtml += '<th>Coste Estándar Marcado</th><th>Coste Total</th>';
         TableHtml += '</tr>';
 
         repeat
-            // Calcular Cantidad por Lote = Quantity per * Lote Receta
-            QuantityPerLot := CurrentLines."Quantity per" * CurrentHeader."Lote Receta";
+            if IsUnblockedEmailComponent(CurrentLines."No.") then begin
+                QuantityPerLot := CurrentLines."Quantity per" * CurrentHeader."Lote Receta";
+                TotalCost := QuantityPerLot * CurrentLines.CosteUnitario;
 
-            TotalCost := QuantityPerLot * CurrentLines.CosteUnitario;
-
-            RowHtml += '<tr>';
-            RowHtml += '<td style="padding:4px;">' + CurrentLines."No." + '</td>';
-            RowHtml += '<td style="padding:4px;">' + CurrentLines.Description + '</td>';
-            RowHtml += '<td style="padding:4px;">' + CurrentLines."Variant Code" + '</td>';
-            RowHtml += '<td style="padding:4px; text-align:right;">' + Format(QuantityPerLot, 0, '<Precision,2:2><Standard Format,0>') + '</td>';
-            RowHtml += '<td style="padding:4px;">' + CurrentLines."Unit of Measure Code" + '</td>';
-            RowHtml += '<td style="padding:4px; text-align:right;">' + Format(CurrentLines.CosteUnitario, 0, '<Precision,4:4><Standard Format,0>') + ' €</td>';
-            RowHtml += '<td style="padding:4px; text-align:right;">' + Format(TotalCost, 0, '<Precision,2:2><Standard Format,0>') + ' €</td>';
-            RowHtml += '</tr>';
+                RowHtml += '<tr>';
+                RowHtml += '<td style="padding:4px;">' + CurrentLines."No." + '</td>';
+                RowHtml += '<td style="padding:4px;">' + CurrentLines.Description + '</td>';
+                RowHtml += '<td style="padding:4px;">' + CurrentLines."Variant Code" + '</td>';
+                RowHtml += '<td style="padding:4px; text-align:right;">' + Format(QuantityPerLot, 0, '<Precision,2:2><Standard Format,0>') + '</td>';
+                RowHtml += '<td style="padding:4px;">' + CurrentLines."Unit of Measure Code" + '</td>';
+                if IncludeCosts then begin
+                    RowHtml += '<td style="padding:4px; text-align:right;">' + Format(CurrentLines.CosteUnitario, 0, '<Precision,4:4><Standard Format,0>') + ' €</td>';
+                    RowHtml += '<td style="padding:4px; text-align:right;">' + Format(TotalCost, 0, '<Precision,2:2><Standard Format,0>') + ' €</td>';
+                end;
+                RowHtml += '</tr>';
+            end;
         until CurrentLines.Next() = 0;
 
+        if RowHtml = '' then
+            exit('');
         TableHtml += RowHtml;
         TableHtml += '</table>';
         exit(TableHtml);
+    end;
+
+    local procedure IsUnblockedEmailComponent(ItemNo: Code[20]): Boolean
+    var
+        Item: Record Item;
+    begin
+        if not Item.Get(ItemNo) then begin
+            Session.LogMessage('CP0003', 'Recipe email component excluded because the item no longer exists.', Verbosity::Warning, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'Recipe email');
+            exit(false);
+        end;
+        exit(not Item.Blocked);
     end;
 
     //JMC - 2026-06-22
@@ -1584,10 +1624,9 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
     end;
 
     //JMC - 2026-06-22
-    local procedure GetBOMVersionEmailRecipients(ItemLineCode: Code[20]): Text
+    local procedure GetBOMVersionEmailRecipients(ItemLineCode: Code[20]; var CostRecipients: Text; var InfoRecipients: Text)
     var
         Recipient: Record "Fluctuation Recipient";
-        Recipients: Text;
     begin
         case ItemLineCode of
             'ALIMENTACION':
@@ -1596,21 +1635,26 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
                 Recipient.SetRange("Recipient Type", "Fluctuation Recipient Type"::CA);
             else begin
                 Session.LogMessage('CP0001', 'Recipe version email not sent: unrecognized LINEA dimension.', Verbosity::Warning, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'Recipe version email');
-                exit('');
+                exit;
             end;
         end;
 
         if Recipient.FindSet() then
             repeat
                 if Recipient."Email Address" <> '' then begin
-                    if Recipients <> '' then
-                        Recipients += ';';
-                    Recipients += Recipient."Email Address";
+                    if Recipient."Include Costs" then begin
+                        if CostRecipients <> '' then
+                            CostRecipients += ';';
+                        CostRecipients += Recipient."Email Address";
+                    end else begin
+                        if InfoRecipients <> '' then
+                            InfoRecipients += ';';
+                        InfoRecipients += Recipient."Email Address";
+                    end;
                 end;
             until Recipient.Next() = 0;
-        if Recipients = '' then
+        if (CostRecipients = '') and (InfoRecipients = '') then
             Session.LogMessage('CP0002', 'Recipe version email not sent: no recipients configured for the recipient type.', Verbosity::Warning, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'Recipe version email');
-        exit(Recipients);
     end;
 
     //JMC - 2026-06-22
