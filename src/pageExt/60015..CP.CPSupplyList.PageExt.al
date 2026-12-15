@@ -213,9 +213,11 @@ pageextension 60015 "CP Supply List" extends "Supply List"
     local procedure InitConsolidatedEmail(SourceDescription: Text)
     var
         RecipeFluctuationMgt: Codeunit "CP Recipe Fluctuation Mgt";
+        SupplyLocationLbl: Label 'Lista de suministros > Actualizar costes de suministros';
     begin
         RecipeFluctuationMgt.ClearEmailBuffer();
         RecipeFluctuationMgt.SetEmailTriggerSource(SourceDescription);
+        RecipeFluctuationMgt.SetEmailTriggerLocation(SupplyLocationLbl);
     end;
 
     local procedure SetTriggerDetailsFromSupplies(SupplyRowsHtml: Text)
@@ -224,7 +226,7 @@ pageextension 60015 "CP Supply List" extends "Supply List"
         DetailsHtml: Text;
     begin
         DetailsHtml := '<h3>Suministros modificados</h3>';
-        DetailsHtml += '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">';
+        DetailsHtml += '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:Arial,sans-serif;">';
         DetailsHtml += '<tr style="background-color:#333;color:#fff;"><th>Código</th><th>Descripción</th><th>Precio anterior</th><th>Precio nuevo</th></tr>';
         DetailsHtml += SupplyRowsHtml;
         DetailsHtml += '</table>';

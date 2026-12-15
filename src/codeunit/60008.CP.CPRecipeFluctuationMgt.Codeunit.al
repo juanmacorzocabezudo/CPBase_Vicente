@@ -16,6 +16,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         SuppressEvents := true;
         ClearEmailBuffer();
         SetEmailTriggerSource(TriggerAllRecipesLbl);
+        SetEmailTriggerLocation(ProcessAllRecipesLocationLbl);
 
         // Filtrar artículos no bloqueados
         Item.SetRange(Blocked, false);
@@ -287,9 +288,28 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         TempEmailBuffer.Insert();
     end;
 
+    procedure AddPriceChangeRecipe(ItemNo: Code[20])
+    var
+        Item: Record Item;
+        Fluctuation: Record "CP Recipe Price Fluctuation";
+    begin
+        Item.Get(ItemNo);
+        if Item.Blocked then
+            exit;
+
+        Fluctuation.Init();
+        Fluctuation."Item No." := ItemNo;
+        AddToEmailBuffer(Fluctuation, Item);
+    end;
+
     procedure SetEmailTriggerSource(SourceDescription: Text)
     begin
         TriggerSourceDescription := SourceDescription;
+    end;
+
+    procedure SetEmailTriggerLocation(Location: Text)
+    begin
+        TriggerLocation := Location;
     end;
 
     procedure SetEmailTriggerCosts(PreviousCost: Decimal; CurrentCost: Decimal)
@@ -302,6 +322,110 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
     procedure SetEmailTriggerDetails(DetailsHtml: Text)
     begin
         TriggerCostDetailsHtml := DetailsHtml;
+    end;
+
+    procedure AddPriceChangeItem(Item: Record Item; PreviousBestVendor: Record "CP Previous Best Vendor"; NewBestVendor: Record "Price List Line"; ItemType: Text)
+    var
+        PreviousRow: Text;
+        NewRow: Text;
+        VendorStyle: Text;
+        BrandStyle: Text;
+        PriceStyle: Text;
+    begin
+        PriceStyle := GetDifferenceStyle(NewBestVendor."Direct Unit Cost", PreviousBestVendor."Previous Price");
+        PriceStandardRows += '<tr><td>' + EncodeHtml(Item."No.") + '</td><td' + PriceStyle + '>' + Format(Item."Standard Cost") + '</td></tr>';
+
+        if PreviousBestVendor."Previous Vendor No." <> NewBestVendor."Source No." then
+            VendorStyle := ' style="background-color:#ffeb9c;color:#9c5700"';
+        if PreviousBestVendor."Previous Variant Code" <> NewBestVendor."Variant Code" then
+            BrandStyle := ' style="background-color:#ffeb9c;color:#9c5700"';
+        PreviousRow := BuildPriceChangeRow(Item, GetVendorName(PreviousBestVendor."Previous Vendor No."), PreviousBestVendor."Previous Variant Code", ItemType, '', '');
+        NewRow := BuildPriceChangeRow(Item, GetVendorName(NewBestVendor."Source No."), NewBestVendor."Variant Code", ItemType, VendorStyle, BrandStyle);
+        PricePreviousRows += PreviousRow + '<td>' + Format(PreviousBestVendor."Previous Price") + '</td></tr>';
+        PriceNewRows += NewRow + '<td' + PriceStyle + '>' + Format(NewBestVendor."Direct Unit Cost") + '</td></tr>';
+        PricePreviousInfoRows += PreviousRow + '</tr>';
+        PriceNewInfoRows += NewRow + '</tr>';
+    end;
+
+    local procedure GetDifferenceStyle(CurrentValue: Decimal; PreviousValue: Decimal): Text
+    begin
+        if CurrentValue > PreviousValue then
+            exit(' style="background-color:#ffc7ce;color:#9c0006"');
+        if CurrentValue < PreviousValue then
+            exit(' style="background-color:#c6efce;color:#006100"');
+        exit('');
+    end;
+
+    local procedure GetVendorName(VendorNo: Code[20]): Text
+    var
+        Vendor: Record Vendor;
+    begin
+        if VendorNo = '' then
+            exit('-');
+        if Vendor.Get(VendorNo) then
+            exit(Vendor.Name);
+        exit(StrSubstNo('Proveedor no encontrado (%1)', VendorNo));
+    end;
+
+    local procedure BuildPriceChangeRow(Item: Record Item; VendorName: Text; Brand: Code[20]; ItemType: Text; VendorStyle: Text; BrandStyle: Text): Text
+    begin
+        exit('<tr><td>' + EncodeHtml(Item."No.") + '</td><td>' + EncodeHtml(Item.Description) +
+            '</td><td' + VendorStyle + '>' + EncodeHtml(VendorName) + '</td><td' + BrandStyle + '>' +
+            EncodeHtml(Brand) + '</td><td>' + EncodeHtml(ItemType) + '</td>');
+    end;
+
+    local procedure BuildPriceChangeTableSection(Title: Text; Rows: Text; IncludePrice: Boolean; PriceTitle: Text): Text
+    var
+        ColumnCount: Integer;
+        Result: Text;
+    begin
+        ColumnCount := 5;
+        if IncludePrice then
+            ColumnCount := 6;
+        Result := StrSubstNo('<tr style="background-color:#255b90;color:#fff;"><th colspan="%1">%2</th></tr>', ColumnCount, EncodeHtml(Title));
+        Result += '<tr style="background-color:#808080;color:#fff;"><th>Código</th><th>Descripción</th><th>Proveedor</th><th>Marca</th><th>Tipo</th>';
+        if IncludePrice then
+            Result += '<th>' + EncodeHtml(PriceTitle) + '</th>';
+        exit(Result + '</tr>' + Rows);
+    end;
+
+    local procedure BuildPriceChangeTables(PreviousRows: Text; NewRows: Text; IncludePrice: Boolean): Text
+    var
+        ColumnCount: Integer;
+        Result: Text;
+    begin
+        ColumnCount := 5;
+        if IncludePrice then
+            ColumnCount := 6;
+
+        Result := '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">';
+        Result += BuildPriceChangeTableSection('ESTADO ANTERIOR', PreviousRows, IncludePrice, 'Precio anterior');
+        Result += StrSubstNo('<tr><td colspan="%1" style="border:0;height:20px;padding:0;"></td></tr>', ColumnCount);
+        Result += BuildPriceChangeTableSection('ESTADO NUEVO', NewRows, IncludePrice, 'Precio nuevo');
+        exit(Result + '</table><br/>');
+    end;
+
+    local procedure BuildPriceChangeEmailDetails(IncludeCosts: Boolean): Text
+    var
+        Result: Text;
+    begin
+        if IncludeCosts then begin
+            Result := '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">';
+            Result += '<tr style="background-color:#808080;color:#fff;"><th>Código</th><th>Coste estándar fijado</th></tr>' + PriceStandardRows + '</table><br/>';
+            Result += BuildPriceChangeTables(PricePreviousRows, PriceNewRows, true);
+        end else begin
+            Result := BuildPriceChangeTables(PricePreviousInfoRows, PriceNewInfoRows, false);
+        end;
+        exit(Result);
+    end;
+
+    local procedure EncodeHtml(Value: Text): Text
+    begin
+        Value := Value.Replace('&', '&amp;');
+        Value := Value.Replace('<', '&lt;');
+        Value := Value.Replace('>', '&gt;');
+        Value := Value.Replace('"', '&quot;');
+        exit(Value.Replace('''', '&#39;'));
     end;
 
     procedure BuildItemPriceDetailsHeader(): Text
@@ -322,15 +446,35 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         TempEmailBuffer.DeleteAll();
         EmailBufferEntryNo := 0;
         TriggerSourceDescription := '';
+        TriggerLocation := '';
         TriggerItemPreviousCost := 0;
         TriggerItemCurrentCost := 0;
         HasTriggerCosts := false;
         TriggerCostDetailsHtml := '';
+        PriceStandardRows := '';
+        PricePreviousRows := '';
+        PriceNewRows := '';
+        PricePreviousInfoRows := '';
+        PriceNewInfoRows := '';
         // Reiniciar el control de items ya procesados al iniciar un nuevo batch
         Clear(ProcessedItemsInBatch);
     end;
 
     procedure FlushConsolidatedEmail()
+    begin
+        FlushConsolidatedEmailInternal(false);
+    end;
+
+    procedure FlushPriceChangeEmail()
+    begin
+        if TempEmailBuffer.IsEmpty() then begin
+            ClearEmailBuffer();
+            exit;
+        end;
+        FlushConsolidatedEmailInternal(true);
+    end;
+
+    local procedure FlushConsolidatedEmailInternal(PriceChangeOnly: Boolean)
     var
         Item: Record Item;
         TempPTBuffer: Record "CP Recipe Price Fluctuation" temporary;
@@ -364,25 +508,27 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
             until TempEmailBuffer.Next() = 0;
 
         Subject := ConsolidatedEmailSubjectLbl;
+        if PriceChangeOnly then
+            Subject := PriceChangeEmailSubjectLbl;
 
         // Send PT emails (with and without costs separately)
         if not TempPTBuffer.IsEmpty() then
-            SendEmailsByRecipientType("Fluctuation Recipient Type"::PT, Subject, TempPTBuffer);
+            SendEmailsByRecipientType("Fluctuation Recipient Type"::PT, Subject, TempPTBuffer, PriceChangeOnly);
 
         // Send CA emails
         if not TempCABuffer.IsEmpty() then
-            SendEmailsByRecipientType("Fluctuation Recipient Type"::CA, Subject, TempCABuffer);
+            SendEmailsByRecipientType("Fluctuation Recipient Type"::CA, Subject, TempCABuffer, PriceChangeOnly);
 
         // Send Other (unrecognized series) to both groups
         if not TempOtherBuffer.IsEmpty() then begin
-            SendEmailsByRecipientType("Fluctuation Recipient Type"::PT, Subject, TempOtherBuffer);
-            SendEmailsByRecipientType("Fluctuation Recipient Type"::CA, Subject, TempOtherBuffer);
+            SendEmailsByRecipientType("Fluctuation Recipient Type"::PT, Subject, TempOtherBuffer, PriceChangeOnly);
+            SendEmailsByRecipientType("Fluctuation Recipient Type"::CA, Subject, TempOtherBuffer, PriceChangeOnly);
         end;
 
         ClearEmailBuffer();
     end;
 
-    local procedure SendEmailsByRecipientType(RecipientType: Enum "Fluctuation Recipient Type"; Subject: Text; var TempBufferEntries: Record "CP Recipe Price Fluctuation" temporary)
+    local procedure SendEmailsByRecipientType(RecipientType: Enum "Fluctuation Recipient Type"; Subject: Text; var TempBufferEntries: Record "CP Recipe Price Fluctuation" temporary; PriceChangeOnly: Boolean)
     var
         Recipient: Record "Fluctuation Recipient";
         CostRecipients: Text;
@@ -405,13 +551,13 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         until Recipient.Next() = 0;
 
         if CostRecipients <> '' then
-            SendConsolidatedEmailForGroup(CostRecipients, Subject, TempBufferEntries, true);
+            SendConsolidatedEmailForGroup(CostRecipients, Subject, TempBufferEntries, true, PriceChangeOnly);
 
         if InfoRecipients <> '' then
-            SendConsolidatedEmailForGroup(InfoRecipients, Subject, TempBufferEntries, false);
+            SendConsolidatedEmailForGroup(InfoRecipients, Subject, TempBufferEntries, false, PriceChangeOnly);
     end;
 
-    local procedure SendConsolidatedEmailForGroup(Recipients: Text; Subject: Text; var TempBufferEntries: Record "CP Recipe Price Fluctuation" temporary; IncludeCosts: Boolean)
+    local procedure SendConsolidatedEmailForGroup(Recipients: Text; Subject: Text; var TempBufferEntries: Record "CP Recipe Price Fluctuation" temporary; IncludeCosts: Boolean; PriceChangeOnly: Boolean)
     var
         Item: Record Item;
         User: Record User;
@@ -420,8 +566,12 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         DisplayPreviousCost: Decimal;
         DisplayCurrentCost: Decimal;
         ModifiedByLbl: Label '<p><strong>Modificado por:</strong> %1</p>', Comment = '%1 = User full name';
+        ModifiedFromLbl: Label '<p><strong>Modificado desde:</strong> %1</p>', Comment = '%1 = Location of the change';
     begin
-        Body := '<h2>Fluctuación de coste detectada</h2>';
+        if PriceChangeOnly then
+            Body := StrSubstNo('<h2>%1</h2>', PriceChangeEmailSubjectLbl)
+        else
+            Body := '<div style="font-family:Arial,sans-serif;"><h2>Fluctuación de coste detectada</h2>';
 
         ModifiedByName := CopyStr(UserId(), 1, MaxStrLen(ModifiedByName));
         User.SetRange("User Name", UserId());
@@ -430,43 +580,52 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
                 ModifiedByName := User."Full Name";
         Body += StrSubstNo(ModifiedByLbl, ModifiedByName);
 
+        if TriggerLocation <> '' then
+            Body += StrSubstNo(ModifiedFromLbl, EncodeHtml(TriggerLocation))
+        else
+            Body += StrSubstNo(ModifiedFromLbl, UnknownLocationLbl);
+
         if TriggerSourceDescription <> '' then
             Body += StrSubstNo(EmailOriginLbl, TriggerSourceDescription);
 
-        if IncludeCosts and HasTriggerCosts then
+        if IncludeCosts and HasTriggerCosts and not PriceChangeOnly then
             Body += StrSubstNo(EmailTriggerCostLbl, Format(TriggerItemPreviousCost), Format(TriggerItemCurrentCost));
 
-        if IncludeCosts and (TriggerCostDetailsHtml <> '') then
+        if IncludeCosts and (TriggerCostDetailsHtml <> '') and not PriceChangeOnly then
             Body += TriggerCostDetailsHtml;
 
-        Body += '<br/>';
-        Body += '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">';
-        Body += '<tr style="background-color:#333;color:#fff;">';
-        if IncludeCosts then
-            Body += '<th>Cod Prod</th><th>Descripción</th><th>Coste anterior</th><th>Coste nuevo</th><th>Fluctuación</th>'
-        else
-            Body += '<th>Cod Prod</th><th>Descripción</th>';
-        Body += '</tr>';
+        if PriceChangeOnly then begin
+            Body += BuildPriceChangeEmailDetails(IncludeCosts);
+        end else begin
+            Body += '<br/>';
+            Body += '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:Arial,sans-serif;">';
+            Body += '<tr style="background-color:#333;color:#fff;">';
+            if IncludeCosts then
+                Body += '<th>Cod Prod</th><th>Descripción</th><th>Coste anterior</th><th>Coste nuevo</th><th>Fluctuación</th>'
+            else
+                Body += '<th>Cod Prod</th><th>Descripción</th>';
+            Body += '</tr>';
 
-        if TempBufferEntries.FindSet() then
-            repeat
-                TempBufferEntries.TestField("Item No.");
-                Item.Get(TempBufferEntries."Item No.");
+            if TempBufferEntries.FindSet() then
+                repeat
+                    TempBufferEntries.TestField("Item No.");
+                    Item.Get(TempBufferEntries."Item No.");
 
-                Body += '<tr>';
-                Body += StrSubstNo(EmailTdLbl, TempBufferEntries."Item No.");
-                Body += StrSubstNo(EmailTdLbl, Item.Description);
-                if IncludeCosts then begin
-                    DisplayPreviousCost := Round(TempBufferEntries."Previous Standard Cost", 0.01);
-                    DisplayCurrentCost := Round(TempBufferEntries."Current Standard Cost", 0.01);
-                    Body += StrSubstNo(EmailTdLbl, Format(DisplayPreviousCost, 0, '<Precision,2:2><Standard Format,0>'));
-                    Body += StrSubstNo(EmailTdLbl, Format(DisplayCurrentCost, 0, '<Precision,2:2><Standard Format,0>'));
-                    Body += '<td>' + Format(DisplayCurrentCost - DisplayPreviousCost, 0, '<Precision,2:2><Standard Format,0>') + ' (' + Format(TempBufferEntries."Fluctuation %", 0, '<Precision,2:2><Standard Format,9>') + ' %)</td>';
-                end;
-                Body += '</tr>';
-            until TempBufferEntries.Next() = 0;
+                    Body += '<tr>';
+                    Body += StrSubstNo(EmailTdLbl, TempBufferEntries."Item No.");
+                    Body += StrSubstNo(EmailTdLbl, Item.Description);
+                    if IncludeCosts then begin
+                        DisplayPreviousCost := Round(TempBufferEntries."Previous Standard Cost", 0.01);
+                        DisplayCurrentCost := Round(TempBufferEntries."Current Standard Cost", 0.01);
+                        Body += StrSubstNo(EmailTdLbl, Format(DisplayPreviousCost, 0, '<Precision,2:2><Standard Format,0>'));
+                        Body += StrSubstNo(EmailTdLbl, Format(DisplayCurrentCost, 0, '<Precision,2:2><Standard Format,0>'));
+                        Body += '<td>' + Format(DisplayCurrentCost - DisplayPreviousCost, 0, '<Precision,2:2><Standard Format,0>') + ' (' + Format(TempBufferEntries."Fluctuation %", 0, '<Precision,2:2><Standard Format,9>') + ' %)</td>';
+                    end;
+                    Body += '</tr>';
+                until TempBufferEntries.Next() = 0;
 
-        Body += '</table>';
+            Body += '</table></div>';
+        end;
 
         CreateAndSendEmail(Recipients, Subject, Body);
     end;
@@ -944,6 +1103,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
 
         SuppressEvents := true;
         ClearEmailBuffer();
+        SetEmailTriggerLocation(ItemCostChangeLocationLbl);
         if not Rec.Blocked then begin
             SetEmailTriggerSource(StrSubstNo(TriggerItemCostChangedLbl, Rec."No.", Rec.Description));
             SetEmailTriggerCosts(xRec."Standard Cost", Rec."Standard Cost");
@@ -1039,6 +1199,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         SavedPreviousCost: Decimal;
         SavedCurrentCost: Decimal;
         SavedHasTriggerCosts: Boolean;
+        SavedLocation: Text;
     begin
         // Marcar que los cambios provienen de AlxModCosteEstandar
         CurrentChangeSource := CurrentChangeSource::AlxModCosteEstandar;
@@ -1052,7 +1213,9 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         SavedPreviousCost := TriggerItemPreviousCost;
         SavedCurrentCost := TriggerItemCurrentCost;
         SavedHasTriggerCosts := HasTriggerCosts;
+        SavedLocation := TriggerLocation;
         ClearEmailBuffer();
+        SetEmailTriggerLocation(SavedLocation);
         if ComponentItem.Get(ComponentItemNo) then begin
             if not ComponentItem.Blocked then begin
                 if SavedHasTriggerCosts then
@@ -2082,6 +2245,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         SuppressMessages: Boolean;
         CurrentChangeSource: Option " ","AlxModCosteEstandar","Recipe Certification","Automatic Process","Manual";
         ConsolidatedEmailSubjectLbl: Label 'Fluctuación de coste detectada';
+        PriceChangeEmailSubjectLbl: Label 'Cambio de precio de compra';
         ErrorEmailSubjectLbl: Label 'Recipe Cost Calculation Errors';
         ErrorEmailBodyLbl: Label '<h2>Recipe Cost Calculation Errors</h2><p>The following recipes had errors during cost recalculation:</p><p>%1</p>', Comment = '%1 = List of items with errors';
         NoEmailAccountConfiguredErr: Label 'No email account is configured in Recipe Fluctuation Setup. Please select an email account.';
@@ -2093,11 +2257,20 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         TriggerRawMaterialLbl: Label 'Materia prima: %1 - %2', Comment = '%1 = Item No., %2 = Item Description';
         TriggerRawMaterialNoDescLbl: Label 'Materia prima: %1', Comment = '%1 = Item No.';
         TriggerAllRecipesLbl: Label 'Proceso automático de todas las recetas';
+        ProcessAllRecipesLocationLbl: Label 'Proceso de todas las recetas';
+        ItemCostChangeLocationLbl: Label 'Cambio del coste estándar del producto (pantalla de origen no disponible)';
+        UnknownLocationLbl: Label 'Origen no disponible';
         TriggerSubstitutionLbl: Label 'Sustitución de material en receta %5: %1 (%2) → %3 (%4)', Comment = '%1 = Old Item No., %2 = Old Description, %3 = New Item No., %4 = New Description, %5 = Parent Item No.';
         EmailTriggerCostLbl: Label '<p style="color:#c00000;"><strong>Coste estandar anterior: %1 €</strong> // <strong>Coste estandar actual: %2 €</strong></p>', Comment = '%1 = Previous cost, %2 = Current cost';
         EmailBufferEntryNo: Integer;
         TriggerItemPreviousCost: Decimal;
         TriggerItemCurrentCost: Decimal;
         HasTriggerCosts: Boolean;
+        TriggerLocation: Text;
         TriggerCostDetailsHtml: Text;
+        PriceStandardRows: Text;
+        PricePreviousRows: Text;
+        PriceNewRows: Text;
+        PricePreviousInfoRows: Text;
+        PriceNewInfoRows: Text;
 }

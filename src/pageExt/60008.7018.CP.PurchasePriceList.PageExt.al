@@ -124,7 +124,7 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
                 Promoted = true;
                 PromotedCategory = Process;
                 PromotedIsBig = true;
-                ToolTip = 'Verifica líneas, activa borradores, sincroniza componentes de LM con Best Vendor y recalcula costes de recetas.';
+                ToolTip = 'Verifica líneas, activa borradores y sincroniza componentes de LM con Best Vendor sin recalcular costes de recetas.';
 
                 trigger OnAction()
                 var
@@ -139,8 +139,8 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
                     PriceListLine.SetRange("Price List Code", Rec.Code);
                     PriceListManagement.ActivateDraftLines(PriceListLine);
 
-                    // 3. Sincronizar componentes de LM y procesar fluctuaciones
-                    SyncBOMComponentsAndProcessRecipes(DraftItemNos);
+                    // 3. Sincronizar componentes de LM y notificar cambios de precio
+                    SyncBOMComponentsAndNotify(DraftItemNos);
                 end;
             }
         }
@@ -212,22 +212,22 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
             until DraftLine.Next() = 0;
     end;
 
-    local procedure SyncBOMComponentsAndProcessRecipes(DraftItemNos: List of [Code[20]])
+    local procedure SyncBOMComponentsAndNotify(DraftItemNos: List of [Code[20]])
     var
         BOMComponent: Record "BOM Component";
         BestVendorLine: Record "Price List Line";
+        DetailBestVendorLine: Record "Price List Line";
+        PreviousBestVendor: Record "CP Previous Best Vendor";
         Item: Record Item;
         RecipeFluctuationMgt: Codeunit "CP Recipe Fluctuation Mgt";
-        PriceListLineEvents: Codeunit "CP Price List Line Events";
         ItemNo: Code[20];
         ParentItemNo: Code[20];
         ProcessedRecipes: List of [Code[20]];
         ProcessedItemsForDetails: List of [Code[20]];
-        ItemDetailRows: Text;
-        DetailsHtml: Text;
         PreviousPrice: Decimal;
         NewPrice: Decimal;
         DetailCaptured: Boolean;
+        ItemPriceChanged: Boolean;
         UpdatedComponents: Integer;
     begin
         if DraftItemNos.Count() = 0 then begin
@@ -235,12 +235,9 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
             exit;
         end;
 
-        // Nota: Anteriormente cuando "Precios negociados" estaba marcado, se omitía el recálculo de recetas.
-        // Ahora siempre se recalculan las recetas independientemente de esta bandera,
-        // ya que los eventos del BOM Component disparan el recálculo automáticamente.
-
         RecipeFluctuationMgt.ClearEmailBuffer();
         RecipeFluctuationMgt.SetEmailTriggerSource(TriggerVerifyLinesLbl);
+        RecipeFluctuationMgt.SetEmailTriggerLocation(PurchasePriceListLocationLbl);
         RecipeFluctuationMgt.SetSuppressMessages(true);
 
         foreach ItemNo in DraftItemNos do
@@ -249,15 +246,23 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
                 BOMComponent.SetRange(Type, BOMComponent.Type::Item);
                 BOMComponent.SetRange("No.", ItemNo);
                 DetailCaptured := false;
+                ItemPriceChanged := false;
                 if BOMComponent.FindSet() then
                     repeat
                         if (not DetailCaptured) and (not ProcessedItemsForDetails.Contains(ItemNo)) then begin
-                            PreviousPrice := BOMComponent.CosteUnitario;
-                            NewPrice := BestVendorLine."Direct Unit Cost";
-                            if PreviousPrice <> NewPrice then
-                                if Item.Get(ItemNo) then
-                                    if not Item.Blocked then
-                                        ItemDetailRows += StrSubstNo(RowTdLbl, ItemNo, Item.Description, Item.MarcaProveedor, GetItemTypeLabel(Item."No. Series"), Format(PreviousPrice), Format(NewPrice));
+                            if PreviousBestVendor.Get(Rec.Code, ItemNo) then
+                                if FindBestVendorLineForList(Rec.Code, ItemNo, DetailBestVendorLine) then begin
+                                    NewPrice := DetailBestVendorLine."Direct Unit Cost";
+                                    PreviousPrice := PreviousBestVendor."Previous Price";
+                                    if (PreviousPrice <> NewPrice) or
+                                       (PreviousBestVendor."Previous Vendor No." <> DetailBestVendorLine."Source No.") or
+                                       (PreviousBestVendor."Previous Variant Code" <> DetailBestVendorLine."Variant Code") then
+                                        if Item.Get(ItemNo) then
+                                            if not Item.Blocked then begin
+                                                RecipeFluctuationMgt.AddPriceChangeItem(Item, PreviousBestVendor, DetailBestVendorLine, GetItemTypeLabel(Item."No. Series"));
+                                                ItemPriceChanged := true;
+                                            end;
+                                end;
                             ProcessedItemsForDetails.Add(ItemNo);
                             DetailCaptured := true;
                         end;
@@ -268,21 +273,19 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
                         BOMComponent.Modify(false);
                         UpdatedComponents += 1;
 
-                        if not ProcessedRecipes.Contains(BOMComponent."Parent Item No.") then
+                        if ItemPriceChanged and not ProcessedRecipes.Contains(BOMComponent."Parent Item No.") then
                             ProcessedRecipes.Add(BOMComponent."Parent Item No.");
                     until BOMComponent.Next() = 0;
             end;
 
-        DetailsHtml := BuildItemPriceDetailsHtml(ItemDetailRows);
-        if DetailsHtml <> '' then
-            RecipeFluctuationMgt.SetEmailTriggerDetails(DetailsHtml);
-
-        // Procesar fluctuaciones para recetas padre afectadas
         foreach ParentItemNo in ProcessedRecipes do
-            RecipeFluctuationMgt.ProcessAndFixSingleRecipe(ParentItemNo);
+            RecipeFluctuationMgt.AddPriceChangeRecipe(ParentItemNo);
 
-        RecipeFluctuationMgt.FlushConsolidatedEmail();
+        RecipeFluctuationMgt.FlushPriceChangeEmail();
         RecipeFluctuationMgt.SetSuppressMessages(false);
+        foreach ItemNo in DraftItemNos do
+            if PreviousBestVendor.Get(Rec.Code, ItemNo) then
+                PreviousBestVendor.Delete();
     end;
 
     local procedure UpdateComponentsOnly(DraftItemNos: List of [Code[20]]; var UpdatedComponents: Integer)
@@ -320,19 +323,12 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
         exit(BestLine.FindFirst());
     end;
 
-    local procedure BuildItemPriceDetailsHtml(RowsHtml: Text): Text
-    var
-        RecipeFluctuationMgt: Codeunit "CP Recipe Fluctuation Mgt";
-        DetailsHtml: Text;
+    local procedure FindBestVendorLineForList(PriceListCode: Code[20]; ItemNo: Code[20]; var BestLine: Record "Price List Line"): Boolean
     begin
-        if RowsHtml = '' then
-            exit('');
-        DetailsHtml := ItemPriceDetailsHdrLbl;
-        DetailsHtml += TableOpenLbl;
-        DetailsHtml += RecipeFluctuationMgt.BuildItemPriceDetailsHeader();
-        DetailsHtml += RowsHtml;
-        DetailsHtml += TableCloseLbl;
-        exit(DetailsHtml);
+        if not FindBestVendorLine(ItemNo, BestLine) then
+            exit(false);
+        BestLine.SetRange("Price List Code", PriceListCode);
+        exit(BestLine.FindFirst());
     end;
 
     local procedure GetItemTypeLabel(NoSeries: Code[20]): Text
@@ -352,12 +348,9 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
 
     var
         TriggerVerifyLinesLbl: Label 'Verificación de líneas de precios de compra';
+        PurchasePriceListLocationLbl: Label 'Lista de precios de compra > Verificar líneas';
         NegotiatedPricesMsg: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.', Comment = '%1 = Number of components';
         VerifySuccessMsg: Label 'Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.', Comment = '%1 = Updated components';
         VerifyNoItemsMsg: Label 'No se encontraron líneas en estado borrador con productos para procesar.';
         VerifyNoRecipesMsg: Label 'Verificación completada. No se encontraron componentes de LM afectados por los productos modificados.';
-        ItemPriceDetailsHdrLbl: Label '<h3>Productos con cambio de precio</h3>';
-        TableOpenLbl: Label '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">', Locked = true;
-        TableCloseLbl: Label '</table>', Locked = true;
-        RowTdLbl: Label '<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td></tr>', Locked = true;
 }

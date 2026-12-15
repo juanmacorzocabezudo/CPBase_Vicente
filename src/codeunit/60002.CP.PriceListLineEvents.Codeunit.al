@@ -8,6 +8,6 @@ codeunit 60002 "CP Price List Line Events"
     local procedure OnAfterVerify(var PriceListLine: Record "Price List Line")
     begin
         if PriceListLine."Best Vendor" then
-            Message('Verificación completada. Se han actualizado los componentes de LM y las recetas afectadas.');
+            Message('Verificación completada.');
     end;
 }

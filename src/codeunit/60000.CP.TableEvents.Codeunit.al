@@ -179,6 +179,9 @@ codeunit 60000 "Table Events"
     [EventSubscriber(ObjectType::Table, Database::"Price List Line", OnAfterModifyEvent, '', false, false)]
     local procedure OnAfterModifyPriceListLine(var Rec: Record "Price List Line"; var xRec: Record "Price List Line"; RunTrigger: Boolean)
     begin
+        if not Rec.IsTemporary() then
+            CapturePreviousBestVendorPrice(Rec, xRec);
+
         if not IsBestVendorCandidate(Rec) then
             exit;
 
@@ -192,9 +195,65 @@ codeunit 60000 "Table Events"
                 UpdateItemVendorFromBestVendor(Rec."Asset Type", Rec."Asset No.");
     end;
 
+    local procedure CapturePreviousBestVendorPrice(PriceListLine: Record "Price List Line"; PreviousLine: Record "Price List Line")
+    var
+        PreviousBestVendor: Record "CP Previous Best Vendor";
+        OtherBestVendor: Record "Price List Line";
+        OriginalBestVendor: Record "Price List Line";
+        PreviousPrice: Decimal;
+    begin
+        if (PriceListLine."Price Type" <> PriceListLine."Price Type"::Purchase) or
+           (PriceListLine."Source Type" <> PriceListLine."Source Type"::Vendor) or
+           (PriceListLine."Asset Type" <> PriceListLine."Asset Type"::Item) or
+           (PriceListLine."Price List Code" = '') or (PriceListLine."Asset No." = '')
+        then
+            exit;
+
+        if (PriceListLine."Best Vendor" = PreviousLine."Best Vendor") and
+           (not PreviousLine."Best Vendor" or
+            ((PriceListLine."Direct Unit Cost" = PreviousLine."Direct Unit Cost") and
+             (PriceListLine."Source No." = PreviousLine."Source No.") and
+             (PriceListLine."Variant Code" = PreviousLine."Variant Code")))
+        then
+            exit;
+
+        if PreviousBestVendor.Get(PriceListLine."Price List Code", PriceListLine."Asset No.") then
+            exit;
+
+        if PreviousLine."Best Vendor" then begin
+            OriginalBestVendor := PreviousLine;
+            PreviousPrice := PreviousLine."Direct Unit Cost";
+        end
+        else begin
+            OtherBestVendor.SetRange("Price List Code", PriceListLine."Price List Code");
+            OtherBestVendor.SetRange("Price Type", OtherBestVendor."Price Type"::Purchase);
+            OtherBestVendor.SetRange("Source Type", OtherBestVendor."Source Type"::Vendor);
+            OtherBestVendor.SetRange("Asset Type", OtherBestVendor."Asset Type"::Item);
+            OtherBestVendor.SetRange("Asset No.", PriceListLine."Asset No.");
+            OtherBestVendor.SetRange("Best Vendor", true);
+            OtherBestVendor.SetFilter("Line No.", '<>%1', PriceListLine."Line No.");
+            if OtherBestVendor.FindFirst() then begin
+                OriginalBestVendor := OtherBestVendor;
+                PreviousPrice := OtherBestVendor."Direct Unit Cost";
+            end;
+        end;
+        PreviousBestVendor.Init();
+        PreviousBestVendor."Price List Code" := PriceListLine."Price List Code";
+        PreviousBestVendor."Item No." := PriceListLine."Asset No.";
+        PreviousBestVendor."Previous Price" := PreviousPrice;
+        PreviousBestVendor."Previous Vendor No." := OriginalBestVendor."Source No.";
+        PreviousBestVendor."Previous Variant Code" := OriginalBestVendor."Variant Code";
+        PreviousBestVendor.Insert();
+    end;
+
     [EventSubscriber(ObjectType::Table, Database::"Price List Line", OnAfterInsertEvent, '', false, false)]
     local procedure OnAfterInsertPriceListLine(var Rec: Record "Price List Line"; RunTrigger: Boolean)
+    var
+        PreviousLine: Record "Price List Line";
     begin
+        if not Rec.IsTemporary() and Rec."Best Vendor" then
+            CapturePreviousBestVendorPrice(Rec, PreviousLine);
+
         if not IsBestVendorCandidate(Rec) then
             exit;
 

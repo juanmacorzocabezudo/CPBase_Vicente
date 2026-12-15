@@ -208,9 +208,11 @@ pageextension 60017 "Work Center Doc. List" extends "Work Center Document List" 
     local procedure InitConsolidatedEmail(SourceDescription: Text)
     var
         RecipeFluctuationMgt: Codeunit "CP Recipe Fluctuation Mgt";
+        WorkCenterLocationLbl: Label 'Lista de centros de trabajo > Actualizar';
     begin
         RecipeFluctuationMgt.ClearEmailBuffer();
         RecipeFluctuationMgt.SetEmailTriggerSource(SourceDescription);
+        RecipeFluctuationMgt.SetEmailTriggerLocation(WorkCenterLocationLbl);
     end;
 
     local procedure SetTriggerDetailsFromWorkCenter(DetailsHtml: Text)
@@ -256,7 +258,7 @@ pageextension 60017 "Work Center Doc. List" extends "Work Center Document List" 
         SummaryErrorsTxt: Label '\\WARNING: %1 recipe(s) had errors during recalculation.', Comment = '%1 = Error count';
         TriggerWorkCenterLbl: Label 'Centro de trabajo: %1 - %2', Comment = '%1 = Work Center No., %2 = Work Center Description';
         WorkCenterChangesHdrLbl: Label '<h3>Modified work centers</h3>';
-        TableOpenLbl: Label '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">', Locked = true;
+        TableOpenLbl: Label '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:Arial,sans-serif;">', Locked = true;
         TableHdrLbl: Label '<tr style="background-color:#333;color:#fff;"><th>Code</th><th>Description</th><th>Type</th><th>Previous Price</th><th>New Price</th></tr>', Comment = '#333 and #fff are HTML hex color codes, not placeholders.';
         TableCloseLbl: Label '</table>', Locked = true;
         RowTdLbl: Label '<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td></tr>', Locked = true;

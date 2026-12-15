@@ -3,6 +3,36 @@
   <file datatype="xml" source-language="en-US" target-language="en-US" original="Comidas Populares Base">
     <body>
       <group id="body">
+        <trans-unit id="Table 2739280546 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Previous Best Vendor Price</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table CP Previous Best Vendor - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2739280546 - Field 568743302 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Item No.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table CP Previous Best Vendor - Field Item No. - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2739280546 - Field 1403400696 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Previous Price</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table CP Previous Best Vendor - Field Previous Price - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2739280546 - Field 3733890445 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Previous Variant Code</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table CP Previous Best Vendor - Field Previous Variant Code - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2739280546 - Field 996752742 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Previous Vendor No.</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table CP Previous Best Vendor - Field Previous Vendor No. - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2739280546 - Field 1737091078 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Price List Code</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Table CP Previous Best Vendor - Field Price List Code - Property Caption</note>
+        </trans-unit>
         <trans-unit id="Table 891034288 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
           <source>Recipe Fluctuation Setup</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -273,6 +303,11 @@
           <note from="Developer" annotates="general" priority="2">%1 = Item No.</note>
           <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP AlxModCosteEstandar Events - NamedType ProcessingMsgLbl</note>
         </trans-unit>
+        <trans-unit id="Codeunit 2643358437 - NamedType 3617070865" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Ficha de producto &gt; Modificar coste estándar</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP AlxModCosteEstandar Events - NamedType StandardCostLocationLbl</note>
+        </trans-unit>
         <trans-unit id="Codeunit 3519696695 - NamedType 3254860027" size-unit="char" translate="yes" xml:space="preserve">
           <source>Fluctuación de coste detectada</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -313,10 +348,25 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - NamedType ErrorEmailSubjectLbl</note>
         </trans-unit>
+        <trans-unit id="Codeunit 3519696695 - NamedType 3126765201" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Cambio del coste estándar del producto (pantalla de origen no disponible)</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - NamedType ItemCostChangeLocationLbl</note>
+        </trans-unit>
         <trans-unit id="Codeunit 3519696695 - NamedType 380199103" size-unit="char" translate="yes" xml:space="preserve">
           <source>No email account is configured in Recipe Fluctuation Setup. Please select an email account.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - NamedType NoEmailAccountConfiguredErr</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3519696695 - NamedType 3179519931" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Cambio de precio de compra</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - NamedType PriceChangeEmailSubjectLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3519696695 - NamedType 1372156586" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Proceso de todas las recetas</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - NamedType ProcessAllRecipesLocationLbl</note>
         </trans-unit>
         <trans-unit id="Codeunit 3519696695 - NamedType 1488888836" size-unit="char" translate="yes" xml:space="preserve">
           <source>Proceso automático de todas las recetas</source>
@@ -342,6 +392,11 @@
           <source>Sustitución de material en receta %5: %1 (%2) → %3 (%4)</source>
           <note from="Developer" annotates="general" priority="2">%1 = Old Item No., %2 = Old Description, %3 = New Item No., %4 = New Description, %5 = Parent Item No.</note>
           <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - NamedType TriggerSubstitutionLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3519696695 - NamedType 2623108873" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Origen no disponible</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - NamedType UnknownLocationLbl</note>
         </trans-unit>
         <trans-unit id="Codeunit 3519696695 - Method 1031630237 - NamedType 3426680361" size-unit="char" translate="yes" xml:space="preserve">
           <source>Código</source>
@@ -397,6 +452,11 @@
           <source>&lt;p&gt;&lt;strong&gt;Modificado por:&lt;/strong&gt; %1&lt;/p&gt;</source>
           <note from="Developer" annotates="general" priority="2">%1 = User full name</note>
           <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method SendConsolidatedEmailForGroup - NamedType ModifiedByLbl</note>
+        </trans-unit>
+        <trans-unit id="Codeunit 3519696695 - Method 3449780233 - NamedType 711208783" size-unit="char" translate="yes" xml:space="preserve">
+          <source>&lt;p&gt;&lt;strong&gt;Modificado desde:&lt;/strong&gt; %1&lt;/p&gt;</source>
+          <note from="Developer" annotates="general" priority="2">%1 = Location of the change</note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit CP Recipe Fluctuation Mgt - Method SendConsolidatedEmailForGroup - NamedType ModifiedFromLbl</note>
         </trans-unit>
         <trans-unit id="Codeunit 890326410 - NamedType 2906281135" size-unit="char" translate="yes" xml:space="preserve">
           <source>Do you want to activate product %1 and change its number to %2, including all its BOM components?</source>
@@ -2793,6 +2853,11 @@
           <note from="Developer" annotates="general" priority="2">%1 = Resource Code</note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension CP Supply List - NamedType UpdatingResourceTxt</note>
         </trans-unit>
+        <trans-unit id="PageExtension 4037895702 - Method 2485521799 - NamedType 3847452552" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 4037895702">
+          <source>Lista de suministros &gt; Actualizar costes de suministros</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension CP Supply List - Method InitConsolidatedEmail - NamedType SupplyLocationLbl</note>
+        </trans-unit>
         <trans-unit id="PageExtension 4037895702 - Action 320089683 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2565907515">
           <source>Updates all supply prices and propagates changes to resources and work center lines. Shows a progress indicator and a summary of all changes.</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -3033,15 +3098,15 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Posted Sales Cr. Memo Subform - Control CP Return - Property ToolTip</note>
         </trans-unit>
-        <trans-unit id="PageExtension 2341972053 - NamedType 3734324050" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 2341972053">
-          <source>&lt;h3&gt;Productos con cambio de precio&lt;/h3&gt;</source>
-          <note from="Developer" annotates="general" priority="2"></note>
-          <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - NamedType ItemPriceDetailsHdrLbl</note>
-        </trans-unit>
         <trans-unit id="PageExtension 2341972053 - NamedType 741817671" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 2341972053">
           <source>Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.</source>
           <note from="Developer" annotates="general" priority="2">%1 = Number of components</note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - NamedType NegotiatedPricesMsg</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 2341972053 - NamedType 1491583756" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 2341972053">
+          <source>Revisión de líneas de precios de compra &gt; Verificar líneas</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - NamedType PriceReviewLocationLbl</note>
         </trans-unit>
         <trans-unit id="PageExtension 2341972053 - NamedType 1754145268" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 2341972053">
           <source>Verificación de líneas de precios</source>
@@ -3084,7 +3149,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - Action OpenPriceListFiltered - Property Caption</note>
         </trans-unit>
         <trans-unit id="PageExtension 2341972053 - Action 2809852211 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2341972053">
-          <source>Verifica líneas, activa borradores, sincroniza componentes de LM con Best Vendor y recalcula costes de recetas.</source>
+          <source>Verifica líneas, activa borradores y sincroniza componentes de LM con Best Vendor sin recalcular costes de recetas.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Price List Line Review - Action CPVerifyLines - Property ToolTip</note>
         </trans-unit>
@@ -3173,15 +3238,15 @@
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType ClearFiltersLbl</note>
         </trans-unit>
-        <trans-unit id="PageExtension 4165496608 - NamedType 3734324050" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 4165496608">
-          <source>&lt;h3&gt;Productos con cambio de precio&lt;/h3&gt;</source>
-          <note from="Developer" annotates="general" priority="2"></note>
-          <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType ItemPriceDetailsHdrLbl</note>
-        </trans-unit>
         <trans-unit id="PageExtension 4165496608 - NamedType 741817671" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 4165496608">
           <source>Proceso completado correctamente.\Se han actualizado %1 componentes de LM.\Se han actualizado las recetas.</source>
           <note from="Developer" annotates="general" priority="2">%1 = Number of components</note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType NegotiatedPricesMsg</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 4165496608 - NamedType 621174829" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 4165496608">
+          <source>Lista de precios de compra &gt; Verificar líneas</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType PurchasePriceListLocationLbl</note>
         </trans-unit>
         <trans-unit id="PageExtension 4165496608 - NamedType 1754145268" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 4165496608">
           <source>Verificación de líneas de precios de compra</source>
@@ -3204,7 +3269,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - NamedType VerifySuccessMsg</note>
         </trans-unit>
         <trans-unit id="PageExtension 4165496608 - Action 2809852211 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 4165496608">
-          <source>Verifica líneas, activa borradores, sincroniza componentes de LM con Best Vendor y recalcula costes de recetas.</source>
+          <source>Verifica líneas, activa borradores y sincroniza componentes de LM con Best Vendor sin recalcular costes de recetas.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Purchase Price List - Action CPVerifyLines - Property ToolTip</note>
         </trans-unit>
@@ -3562,6 +3627,11 @@
           <source>Work Center Line</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension Work Center Doc. List - NamedType WorkCenterLineTypeLbl</note>
+        </trans-unit>
+        <trans-unit id="PageExtension 2449441890 - Method 2485521799 - NamedType 1352296671" size-unit="char" translate="yes" xml:space="preserve" al-object-target="PageExtension 2449441890">
+          <source>Lista de centros de trabajo &gt; Actualizar</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">PageExtension Work Center Doc. List - Method InitConsolidatedEmail - NamedType WorkCenterLocationLbl</note>
         </trans-unit>
         <trans-unit id="PageExtension 2449441890 - Action 1830161460 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Page 2220155825">
           <source>Updates resources costs from supply data, refreshes work center lines, and recalculates all affected recipes.</source>
