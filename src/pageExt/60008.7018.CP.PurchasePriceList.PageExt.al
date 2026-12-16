@@ -223,11 +223,13 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
         ItemNo: Code[20];
         ParentItemNo: Code[20];
         ProcessedRecipes: List of [Code[20]];
+        VendorOrBrandChangedRecipes: List of [Code[20]];
         ProcessedItemsForDetails: List of [Code[20]];
         PreviousPrice: Decimal;
         NewPrice: Decimal;
         DetailCaptured: Boolean;
         ItemPriceChanged: Boolean;
+        ItemVendorOrBrandChanged: Boolean;
         UpdatedComponents: Integer;
     begin
         if DraftItemNos.Count() = 0 then begin
@@ -247,6 +249,7 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
                 BOMComponent.SetRange("No.", ItemNo);
                 DetailCaptured := false;
                 ItemPriceChanged := false;
+                ItemVendorOrBrandChanged := false;
                 if BOMComponent.FindSet() then
                     repeat
                         if (not DetailCaptured) and (not ProcessedItemsForDetails.Contains(ItemNo)) then begin
@@ -261,6 +264,9 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
                                             if not Item.Blocked then begin
                                                 RecipeFluctuationMgt.AddPriceChangeItem(Item, PreviousBestVendor, DetailBestVendorLine, GetItemTypeLabel(Item."No. Series"));
                                                 ItemPriceChanged := true;
+                                                ItemVendorOrBrandChanged :=
+                                                    (PreviousBestVendor."Previous Vendor No." <> DetailBestVendorLine."Source No.") or
+                                                    (PreviousBestVendor."Previous Variant Code" <> DetailBestVendorLine."Variant Code");
                                             end;
                                 end;
                             ProcessedItemsForDetails.Add(ItemNo);
@@ -275,11 +281,13 @@ pageextension 60008 "Purchase Price List" extends "Purchase Price List"   //7018
 
                         if ItemPriceChanged and not ProcessedRecipes.Contains(BOMComponent."Parent Item No.") then
                             ProcessedRecipes.Add(BOMComponent."Parent Item No.");
+                        if ItemVendorOrBrandChanged and not VendorOrBrandChangedRecipes.Contains(BOMComponent."Parent Item No.") then
+                            VendorOrBrandChangedRecipes.Add(BOMComponent."Parent Item No.");
                     until BOMComponent.Next() = 0;
             end;
 
         foreach ParentItemNo in ProcessedRecipes do
-            RecipeFluctuationMgt.AddPriceChangeRecipe(ParentItemNo);
+            RecipeFluctuationMgt.AddPriceChangeRecipe(ParentItemNo, VendorOrBrandChangedRecipes.Contains(ParentItemNo));
 
         RecipeFluctuationMgt.FlushPriceChangeEmail();
         RecipeFluctuationMgt.SetSuppressMessages(false);

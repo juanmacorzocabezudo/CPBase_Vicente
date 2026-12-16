@@ -279,7 +279,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">Table Fluctuation Recipient - Field Entry No. - Property Caption</note>
         </trans-unit>
         <trans-unit id="Table 3637582173 - Field 2705512128 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
-          <source>Specifies whether the email sent to this recipient includes cost details (previous cost, new cost, fluctuation) or only item code and description.</source>
+          <source>Specifies whether fluctuation emails include costs. If disabled, purchase price notifications are sent only for vendor or brand changes, without cost details; cost fluctuation emails are not sent.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Table Fluctuation Recipient - Field Include Costs - Property ToolTip</note>
         </trans-unit>
@@ -1209,7 +1209,7 @@
           <note from="Xliff Generator" annotates="general" priority="3">Page Fluctuation Recipients - Control EmailAddress - Property ToolTip</note>
         </trans-unit>
         <trans-unit id="Page 1948042612 - Control 1887335528 - Property 1295455071" size-unit="char" translate="yes" xml:space="preserve">
-          <source>Specifies whether the email sent to this recipient includes cost details (previous cost, new cost, fluctuation) or only item code and description.</source>
+          <source>Specifies whether fluctuation emails include costs. If disabled, purchase price notifications are sent only for vendor or brand changes, without cost details; cost fluctuation emails are not sent.</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Page Fluctuation Recipients - Control IncludeCosts - Property ToolTip</note>
         </trans-unit>

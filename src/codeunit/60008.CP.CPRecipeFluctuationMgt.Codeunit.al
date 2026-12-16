@@ -288,7 +288,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         TempEmailBuffer.Insert();
     end;
 
-    procedure AddPriceChangeRecipe(ItemNo: Code[20])
+    procedure AddPriceChangeRecipe(ItemNo: Code[20]; VendorOrBrandChanged: Boolean)
     var
         Item: Record Item;
         Fluctuation: Record "CP Recipe Price Fluctuation";
@@ -300,6 +300,8 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         Fluctuation.Init();
         Fluctuation."Item No." := ItemNo;
         AddToEmailBuffer(Fluctuation, Item);
+        if VendorOrBrandChanged then
+            PriceChangeInfoRecipes.Add(ItemNo);
     end;
 
     procedure SetEmailTriggerSource(SourceDescription: Text)
@@ -343,8 +345,11 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         NewRow := BuildPriceChangeRow(Item, GetVendorName(NewBestVendor."Source No."), NewBestVendor."Variant Code", ItemType, VendorStyle, BrandStyle);
         PricePreviousRows += PreviousRow + '<td>' + Format(PreviousBestVendor."Previous Price") + '</td></tr>';
         PriceNewRows += NewRow + '<td' + PriceStyle + '>' + Format(NewBestVendor."Direct Unit Cost") + '</td></tr>';
-        PricePreviousInfoRows += PreviousRow + '</tr>';
-        PriceNewInfoRows += NewRow + '</tr>';
+        if (PreviousBestVendor."Previous Vendor No." <> NewBestVendor."Source No.") or
+           (PreviousBestVendor."Previous Variant Code" <> NewBestVendor."Variant Code") then begin
+            PricePreviousInfoRows += PreviousRow + '</tr>';
+            PriceNewInfoRows += NewRow + '</tr>';
+        end;
     end;
 
     local procedure GetDifferenceStyle(CurrentValue: Decimal; PreviousValue: Decimal): Text
@@ -456,6 +461,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         PriceNewRows := '';
         PricePreviousInfoRows := '';
         PriceNewInfoRows := '';
+        Clear(PriceChangeInfoRecipes);
         // Reiniciar el control de items ya procesados al iniciar un nuevo batch
         Clear(ProcessedItemsInBatch);
     end;
@@ -553,8 +559,19 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         if CostRecipients <> '' then
             SendConsolidatedEmailForGroup(CostRecipients, Subject, TempBufferEntries, true, PriceChangeOnly);
 
-        if InfoRecipients <> '' then
-            SendConsolidatedEmailForGroup(InfoRecipients, Subject, TempBufferEntries, false, PriceChangeOnly);
+        if PriceChangeOnly and (InfoRecipients <> '') then
+            if HasPriceChangeInfoRecipe(TempBufferEntries) then
+                SendConsolidatedEmailForGroup(InfoRecipients, Subject, TempBufferEntries, false, true);
+    end;
+
+    local procedure HasPriceChangeInfoRecipe(var TempBufferEntries: Record "CP Recipe Price Fluctuation" temporary): Boolean
+    begin
+        if TempBufferEntries.FindSet() then
+            repeat
+                if PriceChangeInfoRecipes.Contains(TempBufferEntries."Item No.") then
+                    exit(true);
+            until TempBufferEntries.Next() = 0;
+        exit(false);
     end;
 
     local procedure SendConsolidatedEmailForGroup(Recipients: Text; Subject: Text; var TempBufferEntries: Record "CP Recipe Price Fluctuation" temporary; IncludeCosts: Boolean; PriceChangeOnly: Boolean)
@@ -1259,8 +1276,6 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         EmailBody: Text;
         ComponentsTableHtml: Text;
         Recipients: Text;
-        CostRecipients: Text;
-        InfoRecipients: Text;
         Subject: Text;
         ModifiedByName: Text[80];
         ComparisonTitle: Text;
@@ -1268,8 +1283,6 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         IsCatering: Boolean;
         UseCurrentSnapshot: Boolean;
         HasComparisonBaseline: Boolean;
-        IncludeCosts: Boolean;
-        RecipientGroup: Integer;
         SubjectLbl: Label 'Cambios en versión de receta - %1 (Receta fijada → v%2)', Comment = '%1=Item No, %2=Current Version';
         CateringSubjectLbl: Label 'Cambios en versión de receta - %1 (Versión anterior a la fijada → v%2)', Comment = '%1=Item No, %2=Current Version';
         ModifiedByLbl: Label '<p><strong>Modificado por:</strong> %1</p>', Comment = '%1 = User full name';
@@ -1294,8 +1307,8 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
             exit;
 
         ItemLineCode := GetItemLineCode(ItemNo);
-        GetBOMVersionEmailRecipients(ItemLineCode, CostRecipients, InfoRecipients);
-        if (CostRecipients = '') and (InfoRecipients = '') then
+        GetBOMVersionEmailRecipients(ItemLineCode, Recipients);
+        if Recipients = '' then
             exit;
 
         ComparisonFluctuation := FixedFluctuation;
@@ -1320,43 +1333,33 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         else
             Subject := StrSubstNo(SubjectLbl, ItemNo, CurrentVersion);
 
-        for RecipientGroup := 1 to 2 do begin
-            IncludeCosts := RecipientGroup = 1;
-            if IncludeCosts then
-                Recipients := CostRecipients
+        EmailBody := '<html><body>';
+        EmailBody += '<h2>Cambios en versión de receta certificada</h2>';
+        EmailBody += '<p><strong>Producto:</strong> ' + ItemNo + ' - ' + Item.Description + '</p>';
+        EmailBody += StrSubstNo(ModifiedByLbl, ModifiedByName);
+        EmailBody += '<br/>';
+        EmailBody += BuildRecipeComparisonTable(CurrentHeader, ComparisonFluctuation, ComparisonTitle, UseCurrentSnapshot, HasComparisonBaseline, true);
+
+        if PreviousVersion = 0 then begin
+            ComponentsTableHtml := BuildCurrentVersionComponentsTable(ItemNo, CurrentVersion, true);
+            EmailBody += '<br/><br/>';
+            EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES ACTUALES</h3>';
+            EmailBody += '<p>No existe una versión archivada anterior para comparar los componentes.</p>';
+            if ComponentsTableHtml <> '' then
+                EmailBody += ComponentsTableHtml
             else
-                Recipients := InfoRecipients;
-
-            if Recipients <> '' then begin
-                EmailBody := '<html><body>';
-                EmailBody += '<h2>Cambios en versión de receta certificada</h2>';
-                EmailBody += '<p><strong>Producto:</strong> ' + ItemNo + ' - ' + Item.Description + '</p>';
-                EmailBody += StrSubstNo(ModifiedByLbl, ModifiedByName);
-                EmailBody += '<br/>';
-                EmailBody += BuildRecipeComparisonTable(CurrentHeader, ComparisonFluctuation, ComparisonTitle, UseCurrentSnapshot, HasComparisonBaseline, IncludeCosts);
-
-                if PreviousVersion = 0 then begin
-                    ComponentsTableHtml := BuildCurrentVersionComponentsTable(ItemNo, CurrentVersion, IncludeCosts);
-                    EmailBody += '<br/><br/>';
-                    EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES ACTUALES</h3>';
-                    EmailBody += '<p>No existe una versión archivada anterior para comparar los componentes.</p>';
-                    if ComponentsTableHtml <> '' then
-                        EmailBody += ComponentsTableHtml
-                    else
-                        EmailBody += '<p>Sin componentes actuales disponibles para mostrar.</p>';
-                end else begin
-                    ComponentsTableHtml := BuildComponentsComparisonTables(ItemNo, PreviousVersion, CurrentVersion, IncludeCosts);
-                    if ComponentsTableHtml <> '' then begin
-                        EmailBody += '<br/><br/>';
-                        EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES CON CAMBIOS</h3>';
-                        EmailBody += ComponentsTableHtml;
-                    end;
-                end;
-
-                EmailBody += '</body></html>';
-                SendBOMVersionEmail(Recipients, Subject, EmailBody);
+                EmailBody += '<p>Sin componentes actuales disponibles para mostrar.</p>';
+        end else begin
+            ComponentsTableHtml := BuildComponentsComparisonTables(ItemNo, PreviousVersion, CurrentVersion, true);
+            if ComponentsTableHtml <> '' then begin
+                EmailBody += '<br/><br/>';
+                EmailBody += '<h3 style="background-color:#000000;color:#ffffff;padding:10px;">COMPONENTES CON CAMBIOS</h3>';
+                EmailBody += ComponentsTableHtml;
             end;
         end;
+
+        EmailBody += '</body></html>';
+        SendBOMVersionEmail(Recipients, Subject, EmailBody);
     end;
 
     local procedure GetItemLineCode(ItemNo: Code[20]): Code[20]
@@ -1787,7 +1790,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
     end;
 
     //JMC - 2026-06-22
-    local procedure GetBOMVersionEmailRecipients(ItemLineCode: Code[20]; var CostRecipients: Text; var InfoRecipients: Text)
+    local procedure GetBOMVersionEmailRecipients(ItemLineCode: Code[20]; var Recipients: Text)
     var
         Recipient: Record "Fluctuation Recipient";
     begin
@@ -1802,22 +1805,17 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
             end;
         end;
 
+        Recipient.SetRange("Include Costs", true);
         if Recipient.FindSet() then
             repeat
                 if Recipient."Email Address" <> '' then begin
-                    if Recipient."Include Costs" then begin
-                        if CostRecipients <> '' then
-                            CostRecipients += ';';
-                        CostRecipients += Recipient."Email Address";
-                    end else begin
-                        if InfoRecipients <> '' then
-                            InfoRecipients += ';';
-                        InfoRecipients += Recipient."Email Address";
-                    end;
+                    if Recipients <> '' then
+                        Recipients += ';';
+                    Recipients += Recipient."Email Address";
                 end;
             until Recipient.Next() = 0;
-        if (CostRecipients = '') and (InfoRecipients = '') then
-            Session.LogMessage('CP0002', 'Recipe version email not sent: no recipients configured for the recipient type.', Verbosity::Warning, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'Recipe version email');
+        if Recipients = '' then
+            Session.LogMessage('CP0002', 'Recipe version email not sent: no recipients with costs enabled for the recipient type.', Verbosity::Warning, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'Category', 'Recipe version email');
     end;
 
     //JMC - 2026-06-22
@@ -2240,6 +2238,7 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
     var
         TempEmailBuffer: Record "CP Recipe Price Fluctuation" temporary;
         ProcessedItemsInBatch: List of [Code[20]];
+        PriceChangeInfoRecipes: List of [Code[20]];
         TriggerSourceDescription: Text;
         SuppressEvents: Boolean;
         SuppressMessages: Boolean;

@@ -15,6 +15,12 @@ o marca en amarillo, incluso si el precio no cambia. El precio nuevo y el coste
 estándar fijado comparten color según el cambio de precio: rojo si sube, verde
 si baja y sin color si no cambia.
 
+Para los destinatarios con «Incluir costes» desmarcado, los avisos de precios
+solo se envían cuando cambia el proveedor o la marca y muestran únicamente
+esos productos, sin importes. Tampoco reciben los correos de fluctuación de
+coste estándar ni los de cambios de versión de receta. Con la opción marcada,
+los envíos no cambian.
+
 La verificación de precios sincroniza los componentes de LM, pero no recalcula
 los costes de las recetas ni incluye su tabla de fluctuaciones en ese aviso.
 Los avisos indican desde qué pantalla o proceso se originó el cambio; cuando

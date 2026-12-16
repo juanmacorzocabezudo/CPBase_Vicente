@@ -255,10 +255,12 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
         ItemNo: Code[20];
         ParentItemNo: Code[20];
         ProcessedRecipes: List of [Code[20]];
+        VendorOrBrandChangedRecipes: List of [Code[20]];
         PreviousPrice: Decimal;
         NewPrice: Decimal;
         DetailCaptured: Boolean;
         ItemPriceChanged: Boolean;
+        ItemVendorOrBrandChanged: Boolean;
         UpdatedComponents: Integer;
     begin
         if TempDraftItems.IsEmpty() then begin
@@ -280,6 +282,7 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
                     BOMComponent.SetRange("No.", ItemNo);
                     DetailCaptured := false;
                     ItemPriceChanged := false;
+                    ItemVendorOrBrandChanged := false;
                     if BOMComponent.FindSet() then
                         repeat
                             if not DetailCaptured then begin
@@ -294,6 +297,9 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
                                                 if not Item.Blocked then begin
                                                     RecipeFluctuationMgt.AddPriceChangeItem(Item, PreviousBestVendor, DetailBestVendorLine, GetItemTypeLabel(Item."No. Series"));
                                                     ItemPriceChanged := true;
+                                                    ItemVendorOrBrandChanged :=
+                                                        (PreviousBestVendor."Previous Vendor No." <> DetailBestVendorLine."Source No.") or
+                                                        (PreviousBestVendor."Previous Variant Code" <> DetailBestVendorLine."Variant Code");
                                                 end;
                                     end;
                                 DetailCaptured := true;
@@ -307,12 +313,14 @@ pageextension 60007 "Price List Line Review" extends "Price List Line Review"   
 
                             if ItemPriceChanged and not ProcessedRecipes.Contains(BOMComponent."Parent Item No.") then
                                 ProcessedRecipes.Add(BOMComponent."Parent Item No.");
+                            if ItemVendorOrBrandChanged and not VendorOrBrandChangedRecipes.Contains(BOMComponent."Parent Item No.") then
+                                VendorOrBrandChangedRecipes.Add(BOMComponent."Parent Item No.");
                         until BOMComponent.Next() = 0;
                 end;
             until TempDraftItems.Next() = 0;
 
         foreach ParentItemNo in ProcessedRecipes do
-            RecipeFluctuationMgt.AddPriceChangeRecipe(ParentItemNo);
+            RecipeFluctuationMgt.AddPriceChangeRecipe(ParentItemNo, VendorOrBrandChangedRecipes.Contains(ParentItemNo));
 
         RecipeFluctuationMgt.FlushPriceChangeEmail();
         RecipeFluctuationMgt.SetSuppressMessages(false);
