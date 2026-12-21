@@ -43,7 +43,7 @@ pageextension 60012 "Assembly Order" extends "Assembly Order" //900
                     RecipePrintImage: Codeunit "CP Recipe Print Image";
                 begin
                     RecipePrintImage.ClearImage();
-                    ElaborationPrintPrep.SetRecipe(Rec."Item No.", 680);
+                    ElaborationPrintPrep.SetRecipe(Rec."Item No.", 674);
                     ElaborationPrintPrep.RunModal();
                     if not RecipePrintImage.HasImage(Rec."Item No.") then
                         exit;

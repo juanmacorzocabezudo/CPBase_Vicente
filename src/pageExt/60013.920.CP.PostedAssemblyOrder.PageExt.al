@@ -26,7 +26,7 @@ pageextension 60013 "Posted Assembly Order" extends "Posted Assembly Order" //92
                     RecipePrintImage: Codeunit "CP Recipe Print Image";
                 begin
                     RecipePrintImage.ClearImage();
-                    ElaborationPrintPrep.SetRecipe(Rec."Item No.", 680);
+                    ElaborationPrintPrep.SetRecipe(Rec."Item No.", 674);
                     ElaborationPrintPrep.RunModal();
                     if not RecipePrintImage.HasImage(Rec."Item No.") then
                         exit;

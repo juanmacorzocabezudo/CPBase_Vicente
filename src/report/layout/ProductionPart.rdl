@@ -178,9 +178,6 @@
                             </Paragraph>
                           </Paragraphs>
                           <rd:DefaultName>Textbox60</rd:DefaultName>
-                          <Visibility>
-                            <Hidden>=Max(Fields!ElaborationImageBase64_Item.Value) &lt;&gt; ""</Hidden>
-                          </Visibility>
                           <Style>
                             <Border>
                               <Color>LightGrey</Color>
@@ -2406,6 +2403,7 @@
               </TablixMembers>
             </TablixRowHierarchy>
             <Top>6.22076cm</Top>
+            <Left>0.01756cm</Left>
             <Height>1.8cm</Height>
             <Width>17.97899cm</Width>
             <ZIndex>2</ZIndex>
