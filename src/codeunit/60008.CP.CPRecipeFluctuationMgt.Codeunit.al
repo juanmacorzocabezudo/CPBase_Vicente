@@ -337,6 +337,8 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
     begin
         PriceStyle := GetDifferenceStyle(NewBestVendor."Direct Unit Cost", PreviousBestVendor."Previous Price");
         StandardCostStyle := GetDifferenceStyle(NewBestVendor."Direct Unit Cost", Item."Standard Cost");
+        if NewBestVendor."Direct Unit Cost" = Item."Standard Cost" then
+            StandardCostStyle := ' style="background-color:#ffeb9c;color:#9c5700"';
         PriceStandardRows += '<tr><td>' + EncodeHtml(Item."No.") + '</td><td' + StandardCostStyle + '>' + Format(Item."Standard Cost") + '</td></tr>';
 
         if PreviousBestVendor."Previous Vendor No." <> NewBestVendor."Source No." then
@@ -488,6 +490,8 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
         TempPTBuffer: Record "CP Recipe Price Fluctuation" temporary;
         TempCABuffer: Record "CP Recipe Price Fluctuation" temporary;
         TempOtherBuffer: Record "CP Recipe Price Fluctuation" temporary;
+        SentCostRecipients: List of [Text];
+        SentInfoRecipients: List of [Text];
         Subject: Text;
     begin
         if TempEmailBuffer.IsEmpty() then
@@ -521,49 +525,67 @@ codeunit 60008 "CP Recipe Fluctuation Mgt"
 
         // Send PT emails (with and without costs separately)
         if not TempPTBuffer.IsEmpty() then
-            SendEmailsByRecipientType("Fluctuation Recipient Type"::PT, Subject, TempPTBuffer, PriceChangeOnly);
+            SendEmailsByRecipientType("Fluctuation Recipient Type"::PT, Subject, TempPTBuffer, PriceChangeOnly, SentCostRecipients, SentInfoRecipients);
 
         // Send CA emails
         if not TempCABuffer.IsEmpty() then
-            SendEmailsByRecipientType("Fluctuation Recipient Type"::CA, Subject, TempCABuffer, PriceChangeOnly);
+            SendEmailsByRecipientType("Fluctuation Recipient Type"::CA, Subject, TempCABuffer, PriceChangeOnly, SentCostRecipients, SentInfoRecipients);
 
         // Send Other (unrecognized series) to both groups
         if not TempOtherBuffer.IsEmpty() then begin
-            SendEmailsByRecipientType("Fluctuation Recipient Type"::PT, Subject, TempOtherBuffer, PriceChangeOnly);
-            SendEmailsByRecipientType("Fluctuation Recipient Type"::CA, Subject, TempOtherBuffer, PriceChangeOnly);
+            SendEmailsByRecipientType("Fluctuation Recipient Type"::PT, Subject, TempOtherBuffer, PriceChangeOnly, SentCostRecipients, SentInfoRecipients);
+            SendEmailsByRecipientType("Fluctuation Recipient Type"::CA, Subject, TempOtherBuffer, PriceChangeOnly, SentCostRecipients, SentInfoRecipients);
         end;
 
         ClearEmailBuffer();
     end;
 
-    local procedure SendEmailsByRecipientType(RecipientType: Enum "Fluctuation Recipient Type"; Subject: Text; var TempBufferEntries: Record "CP Recipe Price Fluctuation" temporary; PriceChangeOnly: Boolean)
+    local procedure SendEmailsByRecipientType(RecipientType: Enum "Fluctuation Recipient Type"; Subject: Text; var TempBufferEntries: Record "CP Recipe Price Fluctuation" temporary; PriceChangeOnly: Boolean; var SentCostRecipients: List of [Text]; var SentInfoRecipients: List of [Text])
     var
         Recipient: Record "Fluctuation Recipient";
         CostRecipients: Text;
         InfoRecipients: Text;
+        IncludeInfoRecipients: Boolean;
     begin
         Recipient.SetRange("Recipient Type", RecipientType);
         if not Recipient.FindSet() then
             exit;
 
+        if PriceChangeOnly then
+            IncludeInfoRecipients := HasPriceChangeInfoRecipe(TempBufferEntries);
+
         repeat
             if Recipient."Include Costs" then begin
-                if CostRecipients <> '' then
-                    CostRecipients += ';';
-                CostRecipients += Recipient."Email Address";
+                if not PriceChangeOnly then begin
+                    if CostRecipients <> '' then
+                        CostRecipients += ';';
+                    CostRecipients += Recipient."Email Address";
+                end else
+                    AddUniquePriceRecipient(Recipient."Email Address", CostRecipients, SentCostRecipients);
             end else begin
-                if InfoRecipients <> '' then
-                    InfoRecipients += ';';
-                InfoRecipients += Recipient."Email Address";
+                if IncludeInfoRecipients then
+                    AddUniquePriceRecipient(Recipient."Email Address", InfoRecipients, SentInfoRecipients);
             end;
         until Recipient.Next() = 0;
 
         if CostRecipients <> '' then
             SendConsolidatedEmailForGroup(CostRecipients, Subject, TempBufferEntries, true, PriceChangeOnly);
 
-        if PriceChangeOnly and (InfoRecipients <> '') then
-            if HasPriceChangeInfoRecipe(TempBufferEntries) then
-                SendConsolidatedEmailForGroup(InfoRecipients, Subject, TempBufferEntries, false, true);
+        if InfoRecipients <> '' then
+            SendConsolidatedEmailForGroup(InfoRecipients, Subject, TempBufferEntries, false, true);
+    end;
+
+    local procedure AddUniquePriceRecipient(EmailAddress: Text; var Recipients: Text; var SentRecipients: List of [Text])
+    var
+        NormalizedAddress: Text;
+    begin
+        NormalizedAddress := LowerCase(DelChr(EmailAddress, '<>', ' '));
+        if SentRecipients.Contains(NormalizedAddress) then
+            exit;
+        SentRecipients.Add(NormalizedAddress);
+        if Recipients <> '' then
+            Recipients += ';';
+        Recipients += EmailAddress;
     end;
 
     local procedure HasPriceChangeInfoRecipe(var TempBufferEntries: Record "CP Recipe Price Fluctuation" temporary): Boolean

@@ -13,8 +13,12 @@ esta funcionalidad no disponen de ese dato histórico.
 El aviso agrupa los estados anterior y nuevo y resalta los cambios de proveedor
 o marca en amarillo, incluso si el precio no cambia. El precio nuevo se muestra
 en verde si es inferior al precio anterior y en rojo si es superior. El coste
-estándar fijado se muestra en verde si es superior al precio nuevo y en rojo si
-es inferior. Si los valores comparados son iguales, no se aplica color.
+estándar fijado se muestra en verde si es superior al precio nuevo, en rojo si
+es inferior y en amarillo si son iguales. Si el precio nuevo es igual al
+anterior, no se aplica color al precio nuevo.
+
+En cada verificación, el aviso de precio de compra se envía una sola vez por
+dirección y formato, aunque la dirección figure en varios grupos de destinatarios.
 
 Para los destinatarios con «Incluir costes» desmarcado, los avisos de precios
 solo se envían cuando cambia el proveedor o la marca y muestran únicamente
